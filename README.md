@@ -96,7 +96,7 @@ python -m py_compile app.py core.py
 node --check webui/app.js
 ```
 
-当前测试集覆盖选课客户端请求、冲突筛选、排课、自动取消、队列状态、登录接口、活水评分与并发安全等 28 个用例。
+当前测试集覆盖选课客户端请求、冲突筛选、排课、自动取消、队列状态、登录接口、活水评分、占用课表去重与并发安全等 29 个用例。
 
 重新构建 Qt 界面（Windows，Qt 6 + MinGW + CMake + Ninja）：
 

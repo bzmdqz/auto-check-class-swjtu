@@ -163,9 +163,14 @@
       <div class="table-summary"><span id="fSummary">—</span><span class="filter-actions"><span class="muted small" id="fPickCount">已勾选 0 门</span><button class="btn btn-primary btn-sm" id="filterToPlanBtn">去智能排课 →</button><button class="btn btn-sm" id="filterClearPickBtn">清空勾选</button></span></div>
       <div class="table-wrap">
         <table class="data-table filter-table">
-          <thead><tr><th><input type="checkbox" id="fCheckAll" title="全选当前可勾选结果"></th><th>教学班</th><th>课程</th><th>课程代码</th><th>教师</th><th>学分</th><th>时间 · 地点</th><th>余量</th><th>状态</th><th></th></tr></thead>
+          <thead><tr><th><input type="checkbox" id="fCheckAll" title="全选当前页"></th><th>教学班</th><th>课程</th><th>课程代码</th><th>教师</th><th>学分</th><th>时间 · 地点</th><th>余量</th><th>状态</th><th></th></tr></thead>
           <tbody id="filterBody"></tbody>
         </table>
+      </div>
+      <div class="pager">
+        <button class="btn btn-sm" id="filterPrev">← 上一页</button>
+        <span id="filterPageInfo">—</span>
+        <button class="btn btn-sm" id="filterNext">下一页 →</button>
       </div>
     </div>
   </section>

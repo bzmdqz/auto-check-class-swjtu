@@ -20,7 +20,13 @@ let planBusy = false;
 let alertSeen = new Set();
 let alertInit = false;
 let loginCodeState = { uuid: '', salt: '' };
+let filterPage = 1;
+let cookieDirty = false;
+let catItems = [];
+let catSeq = 0;
+let filterSeq = 0;
 const PLAN_PAGE_SIZE = 20;
+const FILTER_PAGE_SIZE = 50;
 
 const $ = (id) => document.getElementById(id);
 const esc = (v) => (v === null || v === undefined ? '' : String(v)).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -91,6 +97,7 @@ function fillForms() {
   $('setDuration').value = st.duration_sec; $('setIgnore').checked = !!st.ignore_time_conflict; $('setStopAll').checked = !!st.stop_on_all_success;
   $('setAutoCancel').checked = st.auto_cancel !== false;
   $('setCookie').value = st.cookie || '';
+  cookieDirty = false;
 }
 
 function renderState() {
@@ -98,7 +105,7 @@ function renderState() {
   const lg = S.login || {}, c = S.counts || {};
   $('chipLogin').textContent = lg.verified ? ('● ' + lg.student.studentName + ' · ' + lg.student.studentId) : '未验证';
   $('chipLogin').className = 'chip ' + (lg.verified ? 'chip-ok' : 'chip-warn');
-  $('chipTerm').textContent = (lg.term && lg.term.termName) || '—';
+  $('chipTerm').textContent = (lg.term && lg.term.termName) || (S.catalogMeta && S.catalogMeta.termName) || '—';
 
   $('statCatalog').textContent = c.catalog ?? '—';
   $('statCatalogSub').textContent = S.fetch.running ? ('拉取中 ' + S.fetch.done + '/' + S.fetch.total) : ((S.catalogMeta.source === 'offline' ? '离线快照 ' : '快照 ') + (S.catalogMeta.fetchedAt || '—'));
@@ -139,8 +146,20 @@ function renderState() {
   if (activeTab === 'plan') renderPlanTimetable();
 
   if (!formsInit) { fillForms(); formsInit = true; }
-  if (wasFetching && !S.fetch.running && S.fetch.ok === true) toast('全校课表拉取完成：' + S.fetch.total + ' 个教学班');
-  if (wasCapfetching && !S.capfetch.running && S.capfetch.ok === true) toast('名额刷新完成');
+  if (!cookieDirty) {
+    const cookieValue = S.settings.cookie || '';
+    if ($('setCookie').value !== cookieValue) $('setCookie').value = cookieValue;
+  }
+  if (wasFetching && !S.fetch.running && S.fetch.ok === true) {
+    toast('全校课表拉取完成：' + S.fetch.total + ' 个教学班');
+    loadCatalog(catState.page || 1);
+    if (filterResp) loadFilter();
+  }
+  if (wasCapfetching && !S.capfetch.running && S.capfetch.ok === true) {
+    toast('名额刷新完成');
+    loadCatalog(catState.page || 1);
+    if (filterResp) loadFilter();
+  }
   wasFetching = !!(S.fetch && S.fetch.running);
   wasCapfetching = !!(S.capfetch && S.capfetch.running);
   const hs = S.huoshui || {};
@@ -232,6 +251,9 @@ function timetableHTML(blocks, dashedBlocks) {
 function renderTimetable() {
   const blocks = (S && S.timetable) || [];
   const courses = (S && S.timetableCourses) || [];
+  const sig = JSON.stringify([blocks, courses, S && S.myMeta]);
+  if (renderTimetable._sig === sig) return;
+  renderTimetable._sig = sig;
   const el = $('timetableGrid');
   const who = (S && S.myMeta && S.myMeta.studentName) || '';
   $('timetableCount').textContent = courses.length + ' 门已报上 · ' + blocks.length + ' 个时间块';
@@ -308,17 +330,22 @@ function switchTab(name) {
   activeTab = name;
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
   document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
-  if (name === 'catalog') loadCatalog(1);
+  if (name === 'catalog') loadCatalog(catState.page || 1);
   if (name === 'filter') loadFilter();
   if (name === 'plan') {
-    planPreview = 0; planResp = null; renderPlanResult();
-    renderPlanPicked(); renderPlanTimetable();
+    renderPlanPicked();
+    if (planResp) renderPlanResult(); else renderPlanTimetable();
   }
 }
 
 /* ------------------------- overview buttons ------------------------- */
 
 async function doLogin() {
+  if (!S || !S.settings || !String(S.settings.cookie || '').trim()) {
+    toast('请先在设置页登录或填写 Cookie', true);
+    switchTab('settings');
+    return;
+  }
   try {
     const j = await postJSON('/api/login', {});
     toast(j.message || '登录验证成功');
@@ -355,6 +382,7 @@ async function doHuoshuiFetch() {
 /* ------------------------- catalog ------------------------- */
 
 async function loadCatalog(page) {
+  const seq = ++catSeq;
   catState.page = page || 1;
   catState.q = $('catQ').value.trim();
   catState.type = $('catType').value;
@@ -362,6 +390,7 @@ async function loadCatalog(page) {
   const qs = new URLSearchParams({ q: catState.q, courseType: catState.type, campusName: catState.campus, page: catState.page, pageSize: catState.pageSize });
   try {
     const j = await getJSON('/api/catalog?' + qs.toString());
+    if (seq !== catSeq) return;
     catTotal = j.total;
     $('catSummary').textContent = '共 ' + j.total + ' 条结果' + (catState.q ? '（关键词：' + catState.q + '）' : '');
     $('catMeta').textContent = S && S.catalogMeta ? (S.catalogMeta.source === 'offline' ? '离线快照 ' : '快照 ') + S.catalogMeta.fetchedAt : '';
@@ -369,7 +398,7 @@ async function loadCatalog(page) {
     $('catPageInfo').textContent = '第 ' + catState.page + ' / ' + Math.max(1, Math.ceil(j.total / catState.pageSize)) + ' 页';
     $('catPrev').disabled = catState.page <= 1;
     $('catNext').disabled = catState.page * catState.pageSize >= j.total;
-  } catch (e) { toast('加载课表失败：' + e.message, true); }
+  } catch (e) { if (seq === catSeq) toast('加载课表失败：' + e.message, true); }
 }
 
 function capBadge(c) {
@@ -387,8 +416,11 @@ function capBadge(c) {
 }
 
 function queueBtn(c) {
-  if (c.hasApplied) return '<span class="muted small">已申请</span> <button class="btn btn-sm" data-cancel-apply="' + esc(c.teachId) + '">取消申请</button>';
-  if (c.bucket === 'already' || c.hasSelected) return '<span class="muted small">' + (c.hasSelected ? '已选' : '同代码已选') + '</span>';
+  if (c.hasApplied || c.status === '已申请') return '<span class="muted small">已申请</span> <button class="btn btn-sm" data-cancel-apply="' + esc(c.teachId) + '">取消申请</button>';
+  if (c.hasSelected || c.status === '已选') return '<span class="muted small">已选</span>';
+  const queued = ((S && S.queue) || []).some(x => String(x.teachId) === String(c.teachId));
+  if (queued) return '<span class="badge blue">已在队列</span>';
+  if (c.codeTaken) return '<button class="btn btn-sm add-queue" data-queue-add="' + esc(c.teachId) + '" title="同课程代码已有选课，抢课时会先退旧课">＋ 换班队列</button>';
   return '<button class="btn btn-sm add-queue" data-queue-add="' + esc(c.teachId) + '">＋ 加入队列</button>';
 }
 
@@ -400,6 +432,7 @@ function watchBtn(c) {
 
 function renderCatalog(items) {
   const body = $('catBody');
+  catItems = items || [];
   if (!items || !items.length) { body.innerHTML = '<tr><td colspan="9" class="empty">没有匹配的课程</td></tr>'; return; }
   body.innerHTML = items.map(c => '<tr>' +
     '<td><span class="tid">' + esc(c.teachId) + '</span><br><span class="muted small">' + esc(c.teachClassName || '') + '</span></td>' +
@@ -431,10 +464,13 @@ function buildFacets() {
 /* ------------------------- filter ------------------------- */
 
 async function loadFilter() {
+  const seq = ++filterSeq;
+  filterPage = 1;
   try {
     filterResp = await getJSON('/api/filter?limit=5000&scope=all');
+    if (seq !== filterSeq) return;
     renderFilter();
-  } catch (e) { toast('筛选失败：' + e.message, true); }
+  } catch (e) { if (seq === filterSeq) toast('筛选失败：' + e.message, true); }
 }
 
 function filterQuery() {
@@ -485,11 +521,14 @@ function renderFilter() {
   const q = filterQuery();
   const items = all.filter(c => filterPass(c, q)).sort((a, b) => ((b.remaining ?? 0) - (a.remaining ?? 0)) || ((b.creditHour || 0) - (a.creditHour || 0)) || String(a.courseName || '').localeCompare(String(b.courseName || ''), 'zh'));
   filterItems = items;
-  const show = items.slice(0, 300);
+  const totalPages = Math.max(1, Math.ceil(items.length / FILTER_PAGE_SIZE));
+  filterPage = Math.min(Math.max(1, filterPage), totalPages);
+  const start = (filterPage - 1) * FILTER_PAGE_SIZE;
+  const show = items.slice(start, start + FILTER_PAGE_SIZE);
   filterShown = show;
   const pickedSet = new Set(((S && S.picked) || []).map(x => String(x.teachId)));
   $('fPickCount').textContent = '已勾选 ' + pickedSet.size + ' 门';
-  $('fSummary').textContent = '匹配 ' + items.length + ' 条 / 共 ' + all.length + ' 条 · 已按余量从多到少排序，显示前 ' + show.length + ' 条';
+  $('fSummary').textContent = '匹配 ' + items.length + ' 条 / 共 ' + all.length + ' 条 · 已按余量从多到少排序 · 第 ' + filterPage + ' / ' + totalPages + ' 页';
   $('filterBody').innerHTML = show.length ? show.map(c => '<tr>' +
     '<td><input type="checkbox" class="pick-box" data-filter-pick="' + esc(c.teachId) + '" ' + (pickedSet.has(String(c.teachId)) ? 'checked ' : '') + ' title="' + (c.bucket === 'already' ? '已申请或同课程代码已选，可勾选用于换班排课' : c.bucket === 'conflict' ? '与当前课表冲突，可强行勾选' : c.bucket === 'full' ? '已满员，可勾选并尝试抢课' : '') + '"></td>' +
     '<td><span class="tid">' + esc(c.teachId) + '</span><br><span class="muted small" title="' + esc(c.teachClassName || '') + '">' + esc(shortClassNames(c.teachClassName)) + '</span></td>' +
@@ -501,7 +540,13 @@ function renderFilter() {
     '<td>' + filterBadge(c) + '</td>' +
     '<td>' + queueBtn(c) + ' ' + watchBtn(c) + '</td>' +
     '</tr>').join('') : '<tr><td colspan="10" class="empty">没有符合筛选条件的课程</td></tr>';
-  $('fCheckAll').disabled = false;
+  $('fCheckAll').disabled = !show.length;
+  $('fCheckAll').checked = show.length > 0 && show.every(c => pickedSet.has(String(c.teachId)));
+  $('fCheckAll').indeterminate = show.some(c => pickedSet.has(String(c.teachId))) && !$('fCheckAll').checked;
+  $('fCheckAll').title = '全选当前页（' + show.length + ' 条）';
+  $('filterPageInfo').textContent = '第 ' + filterPage + ' / ' + totalPages + ' 页 · 第 ' + (items.length ? start + 1 : 0) + '–' + (start + show.length) + ' 条';
+  $('filterPrev').disabled = filterPage <= 1;
+  $('filterNext').disabled = filterPage >= totalPages;
 }
 
 async function setPickedIds(ids) {
@@ -522,6 +567,7 @@ async function setPickedIds(ids) {
 function resetFilter() {
   $('fName').value = ''; $('fTeacher').value = ''; $('fSeat').value = 'eligible';
   $('fType').value = ''; $('fCollege').value = ''; $('fDay').value = ''; $('fRequired').checked = false;
+  filterPage = 1;
   renderFilter();
 }
 
@@ -702,22 +748,30 @@ function renderQueueState() {
   const q = S.queue || [];
   $('queueCount').textContent = q.filter(x => x.enabled !== false && !x.success).length;
   $('queueEmpty').style.display = q.length ? 'none' : 'block';
-  $('queueBody').innerHTML = q.map(x => '<tr>' +
+  const qhtml = q.map(x => '<tr>' +
     '<td><input type="checkbox" data-queue-toggle="' + esc(x.teachId) + '" ' + (x.enabled !== false ? 'checked' : '') + '></td>' +
     '<td class="tid">' + esc(x.teachId) + '</td><td class="cname">' + esc(x.courseName) + '</td>' +
     '<td>' + esc(x.staffName || '') + '</td><td class="ctime">' + esc(x.classTimePlace || '') + '</td>' +
     '<td><span class="badge ' + stateClass(x.state) + '">' + stateName(x.state) + '</span></td>' +
     '<td class="num">' + (x.attempts || 0) + '</td><td class="small clickable">' + esc(x.lastMessage || '') + '</td>' +
     '<td>' + (x.success ? '<button class="btn btn-sm" data-cancel-apply="' + esc(x.teachId) + '">取消申请</button> ' : '') + '<button class="btn btn-sm" data-queue-remove="' + esc(x.teachId) + '">移除</button></td></tr>').join('');
+  if (renderQueueState._qhtml !== qhtml) { $('queueBody').innerHTML = qhtml; renderQueueState._qhtml = qhtml; }
   const logs = (g.logs || []).slice(-200);
   $('logCount').textContent = logs.length + ' 条';
   if (logs.length) {
     const box = $('grabLog');
+    const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    const oldTop = box.scrollTop;
     box.innerHTML = logs.map(L => '<div class="log-line ' + (L.ok ? 'ok' : (L.kind === 'error' || L.kind === 'rate_limit' ? 'bad' : '')) + '">' +
       '<span class="lt">' + esc(L.time) + '</span> <span class="thread">[' + esc(L.thread) + ']</span> ' + esc(L.teachId) + ' ' + esc(L.message || '') +
       (L.ms ? ' <span class="lt">(' + L.ms + 'ms)</span>' : '') + '</div>').join('');
-    box.scrollTop = box.scrollHeight;
+    box.scrollTop = stick ? box.scrollHeight : oldTop;
   }
+}
+
+function refreshTableViews() {
+  if (activeTab === 'catalog') renderCatalog(catItems);
+  if (filterResp) renderFilter();
 }
 
 async function addQueue(ids) {
@@ -726,6 +780,7 @@ async function addQueue(ids) {
     const j = await postJSON('/api/queue_add', { teachIds: ids });
     toast(j.added > 0 ? ('已加入抢课队列 ' + j.added + ' 门') : '这些课程已在队列中');
     await refreshState();
+    refreshTableViews();
   } catch (e) { toast('加入队列失败：' + e.message, true); }
 }
 
@@ -744,11 +799,12 @@ async function stopGrab() {
 }
 
 async function saveSettings() {
-  const body = { cookie: $('setCookie').value.trim(), threads: +$('setThreads').value || 1,
+  const body = { threads: +$('setThreads').value || 1,
     delay_min_ms: +$('setDelayMin').value || 0, delay_max_ms: +$('setDelayMax').value || 0,
     duration_sec: +$('setDuration').value || 0, ignore_time_conflict: $('setIgnore').checked,
     stop_on_all_success: $('setStopAll').checked, auto_cancel: $('setAutoCancel').checked };
-  try { await postJSON('/api/settings', body); toast('设置已保存'); await refreshState(); }
+  if (cookieDirty) body.cookie = $('setCookie').value.trim();
+  try { await postJSON('/api/settings', body); cookieDirty = false; toast('设置已保存'); await refreshState(); }
   catch (e) { toast('保存失败：' + e.message, true); }
 }
 
@@ -756,8 +812,11 @@ async function saveLogin() {
   try {
     await postJSON('/api/settings', { cookie: $('setCookie').value.trim() });
     const j = await postJSON('/api/login', {});
+    cookieDirty = false;
     toast(j.message || '验证成功');
     await refreshState();
+    await loadCatalog(1);
+    await loadFilter();
   } catch (e) { toast('登录失败：' + e.message, true); }
 }
 
@@ -781,6 +840,7 @@ async function doPasswordLogin() {
     toast(j.message || '登录成功');
     $('loginPass').value = ''; $('loginCode').value = '';
     loginCodeState = { uuid: '', salt: '' };
+    cookieDirty = false;
     $('loginCaptcha').style.display = 'none';
     $('loginPwdHint').textContent = '已登录，ytoken 已写入';
     await refreshState();
@@ -800,6 +860,7 @@ async function addWatchQuery(q) {
     toast(j.message || '已添加关注');
     $('watchQuery').value = '';
     await refreshState();
+    refreshTableViews();
   } catch (e) { toast('添加关注失败：' + e.message, true); }
 }
 
@@ -816,7 +877,7 @@ function requestWatchNotify() {
 
 async function cancelApply(tid) {
   if (!confirm('确认取消教学班 ' + tid + ' 的选课申请？')) return;
-  try { const j = await postJSON('/api/cancel', { teachId: tid }); toast(j.message || '取消申请成功'); await refreshState(); }
+  try { const j = await postJSON('/api/cancel', { teachId: tid }); toast(j.message || '取消申请成功'); await refreshState(); refreshTableViews(); }
   catch (e) { toast('取消失败：' + e.message, true); }
 }
 
@@ -835,14 +896,18 @@ function init() {
   $('catPrev').addEventListener('click', () => loadCatalog(Math.max(1, catState.page - 1)));
   $('catNext').addEventListener('click', () => loadCatalog(catState.page + 1));
   $('filterRefreshBtn').addEventListener('click', loadFilter);
-  $('filterSearchBtn').addEventListener('click', renderFilter);
+  $('filterSearchBtn').addEventListener('click', () => { filterPage = 1; renderFilter(); });
+  $('filterPrev').addEventListener('click', () => { if (filterPage > 1) { filterPage--; renderFilter(); } });
+  $('filterNext').addEventListener('click', () => { filterPage++; renderFilter(); });
+  ['fSeat', 'fType', 'fCollege', 'fDay', 'fRequired'].forEach(id => $(id).addEventListener('change', () => { filterPage = 1; renderFilter(); }));
+  ['fName', 'fTeacher'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') { filterPage = 1; renderFilter(); } }));
   $('filterResetBtn').addEventListener('click', resetFilter);
   $('filterToPlanBtn').addEventListener('click', () => switchTab('plan'));
   $('filterClearPickBtn').addEventListener('click', () => setPickedIds([]));
   $('planGoFilterBtn').addEventListener('click', () => switchTab('filter'));
   $('fCheckAll').addEventListener('change', () => {
     const ids = new Set(((S && S.picked) || []).map(x => String(x.teachId)));
-    filterItems.forEach(c => { if ($('fCheckAll').checked) ids.add(String(c.teachId)); else ids.delete(String(c.teachId)); });
+    (filterShown || []).forEach(c => { if ($('fCheckAll').checked) ids.add(String(c.teachId)); else ids.delete(String(c.teachId)); });
     setPickedIds([...ids]);
   });
   $('planRunBtn').addEventListener('click', () => runPlan(0));
@@ -852,6 +917,7 @@ function init() {
   $('queueClearBtn').addEventListener('click', async () => { try { await postJSON('/api/queue_clear', {}); toast('队列已清空'); await refreshState(); } catch (e) { toast(e.message, true); } });
   $('setSaveBtn').addEventListener('click', saveSettings);
   $('setLoginBtn').addEventListener('click', saveLogin);
+  $('setCookie').addEventListener('input', () => { cookieDirty = true; });
   $('loginCodeBtn').addEventListener('click', loadLoginCode);
   $('loginPwdBtn').addEventListener('click', doPasswordLogin);
   $('loginCaptcha').addEventListener('click', loadLoginCode);
@@ -875,13 +941,13 @@ function init() {
     const add = e.target.closest('[data-queue-add]');
     if (add) { addQueue([add.dataset.queueAdd]); return; }
     const rm = e.target.closest('[data-queue-remove]');
-    if (rm) { postJSON('/api/queue_remove', { teachId: rm.dataset.queueRemove }).then(refreshState).catch(err => toast(err.message, true)); return; }
+    if (rm) { postJSON('/api/queue_remove', { teachId: rm.dataset.queueRemove }).then(() => refreshState()).then(refreshTableViews).catch(err => toast(err.message, true)); return; }
     const ca = e.target.closest('[data-cancel-apply]');
     if (ca) { cancelApply(ca.dataset.cancelApply); return; }
     const wa = e.target.closest('[data-watch-add]');
     if (wa) { addWatchQuery(wa.dataset.watchAdd); return; }
     const wr = e.target.closest('[data-watch-remove]');
-    if (wr) { postJSON('/api/watch_remove', { teachId: wr.dataset.watchRemove }).then(() => { toast('已取消关注'); return refreshState(); }).catch(err => toast(err.message, true)); return; }
+    if (wr) { postJSON('/api/watch_remove', { teachId: wr.dataset.watchRemove }).then(() => { toast('已取消关注'); return refreshState(); }).then(refreshTableViews).catch(err => toast(err.message, true)); return; }
     const pq = e.target.closest('[data-plan-queue]');
     if (pq) {
       const sol = planResp.solutions[+pq.dataset.planQueue];
@@ -902,12 +968,13 @@ function init() {
   });
 
   $('fRequired').checked = false;
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshState(); });
   refreshState().then(() => {
     if (S && S.facets) buildFacets();
     loadCatalog(1);
     loadFilter();
   });
-  setInterval(refreshState, 1200);
+  setInterval(() => { if (!document.hidden) refreshState(); }, 1200);
 }
 
 document.addEventListener('DOMContentLoaded', init);

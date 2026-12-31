@@ -11,8 +11,8 @@ from unittest.mock import patch
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core import (GrabEngine, SwjtuAPI, classify_result, conflict_with, filter_courses,
-                  fetch_huoshui_teachers, is_rate_limited, occupied_slots, parse_time_blocks, parse_weeks,
-                  plan_schedule, pre_cancel_ids, remaining_seats, slots_of)
+                  fetch_huoshui_teachers, is_rate_limited, occupied_slots, occupied_texts,
+                  parse_time_blocks, parse_weeks, plan_schedule, pre_cancel_ids, remaining_seats, slots_of)
 
 
 class TimeParseTest(unittest.TestCase):
@@ -30,6 +30,13 @@ class TimeParseTest(unittest.TestCase):
         self.assertTrue(conflict_with("1-2周 星期三 4-5节", a))
         self.assertFalse(conflict_with("1-2周 星期四 4-5节", a))
         self.assertEqual(parse_weeks("1-3、5周")[:2], [1, 2])
+
+    def test_occupied_texts_dedupes_selected_course(self):
+        preferred = [{"teachId": "B0702", "courseName": "软件能力训练课程设计Ⅰ", "hasSelected": True, "scheduleTime": "1-17周 星期二 9-10节"}]
+        mine = [{"teachId": "B0702", "courseName": "软件能力训练课程设计Ⅰ", "classTimePlace": "1-17周 星期二 9-10节"}]
+        rows = occupied_texts(preferred, mine)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["status"], "已选")
 
 
 class FilterPlanTest(unittest.TestCase):

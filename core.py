@@ -404,17 +404,19 @@ def occupied_slots(preferred: list, my_courses: list) -> frozenset:
 
 def occupied_texts(preferred: list, my_courses: list) -> list[dict]:
     """给筛选页展示用的已占课表条目。"""
-    rows = []
+    rows: dict[str, dict] = {}
     for row in preferred or []:
         if row.get("hasApplied") or row.get("hasSelected") or row.get("status") in ("已申请", "已选", "已选上"):
-            rows.append({"teachId": row.get("teachId"), "courseName": row.get("courseName"),
-                         "staffName": row.get("staffName"), "time": row.get("scheduleTime") or row.get("classTimePlace") or "",
-                         "status": row.get("status") or "已申请"})
+            tid = str(row.get("teachId"))
+            rows.setdefault(tid, {"teachId": row.get("teachId"), "courseName": row.get("courseName"),
+                                  "staffName": row.get("staffName"), "time": row.get("scheduleTime") or row.get("classTimePlace") or "",
+                                  "status": row.get("status") or "已申请"})
     for row in my_courses or []:
-        rows.append({"teachId": row.get("teachId"), "courseName": row.get("courseName"),
+        tid = str(row.get("teachId"))
+        rows[tid] = {"teachId": row.get("teachId"), "courseName": row.get("courseName"),
                      "staffName": row.get("staffName"), "time": row.get("classTimePlace") or "",
-                     "status": "已选"})
-    return rows
+                     "status": "已选"}
+    return list(rows.values())
 
 
 def pre_cancel_ids(target_ids: list[str], courses: list, preferred_ids: set[str]) -> list[str]:
