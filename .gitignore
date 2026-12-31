@@ -6,6 +6,7 @@ __pycache__/
 data/*
 !data/all_courses_126.json
 !data/course_schedule_126.json
+!data/huoshui_teachers.json
 logs/
 
 # Build artifacts and release packages

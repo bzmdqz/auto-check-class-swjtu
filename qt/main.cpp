@@ -111,6 +111,17 @@ static int jint(const QJsonValue &v)
     return v.toString().toInt();
 }
 
+static QString teacherLabel(const QJsonObject &o)
+{
+    QString s = o.value(QStringLiteral("staffName")).toString();
+    const QJsonValue score = o.value(QStringLiteral("huoshuiScore"));
+    if (s.isEmpty() || !score.isDouble()) return s;
+    s += QStringLiteral(" · 活水 %1").arg(score.toDouble(), 0, 'f', 1);
+    const int reviews = o.value(QStringLiteral("huoshuiReviews")).toInt();
+    if (reviews > 0) s += QStringLiteral("（%1）").arg(reviews);
+    return s;
+}
+
 static QString timetableHtml(const QJsonArray &solidRows, const QJsonArray &dashedRows = QJsonArray(), const QString &nowText = QString())
 {
     struct BlockDef { int day; int start; int end; QString html; bool dashed; };
@@ -124,7 +135,7 @@ static QString timetableHtml(const QJsonArray &solidRows, const QJsonArray &dash
                 QJsonObject b = bv.toObject();
                 QString name = o.value(QStringLiteral("courseName")).toString();
                 if (name.isEmpty()) name = o.value(QStringLiteral("name")).toString();
-                QString staff = o.value(QStringLiteral("staffName")).toString();
+                QString staff = teacherLabel(o);
                 QString room = b.value(QStringLiteral("room")).toString();
                 QString title = o.value(QStringLiteral("teachId")).toString() + QStringLiteral(" ") + name + (staff.isEmpty() ? QString() : QStringLiteral("（") + staff + QStringLiteral("）"));
                 QString style = dashed ? QStringLiteral("background:#fff5f6;")
@@ -212,7 +223,7 @@ public:
     }
     void pickFirstConflictForShot() {
         for (int r = 0; r < filterTable->rowCount(); ++r) {
-            if (filterTable->item(r, 8) && filterTable->item(r, 8)->text().contains(QStringLiteral("可强选"))) {
+            if (filterTable->item(r, 9) && filterTable->item(r, 9)->text().contains(QStringLiteral("可强选"))) {
                 if (auto *cb = qobject_cast<QCheckBox *>(filterTable->cellWidget(r, 0))) { cb->setChecked(true); break; }
             }
         }
@@ -246,6 +257,7 @@ private:
     QLineEdit *catalogSearch = nullptr;
     QComboBox *catalogType = nullptr, *catalogCampus = nullptr;
     QLabel *catalogSummary = nullptr, *catalogPageInfo = nullptr;
+    QLabel *huoshuiSummary = nullptr;
     QTableWidget *catalogTable = nullptr;
     QPushButton *catalogPrev = nullptr, *catalogNext = nullptr;
 
@@ -294,6 +306,7 @@ private:
     QSystemTrayIcon *tray = nullptr;
     int lastAlertId = -1;
     bool wasFetching = false;
+    bool wasHuoshuiRunning = false;
 
     QJsonObject httpJson(const QString &path, const QString &method = QStringLiteral("GET"),
                          const QJsonObject &body = QJsonObject(), int timeoutMs = 30000);
@@ -477,16 +490,27 @@ MainWindow::MainWindow(const QString &apiBase, bool useExternalApi) : api(apiBas
         auto *searchBtn = new QPushButton(QStringLiteral("搜索"));
         bar->addWidget(catalogSearch, 1); bar->addWidget(catalogType); bar->addWidget(catalogCampus); bar->addWidget(searchBtn);
         lay->addLayout(bar);
+        auto *hsRow = new QHBoxLayout();
+        huoshuiSummary = new QLabel(QStringLiteral("活水评分加载中…")); huoshuiSummary->setObjectName(QStringLiteral("Muted"));
+        auto *hsBtn = new QPushButton(QStringLiteral("刷新活水评分")); hsBtn->setObjectName(QStringLiteral("Secondary"));
+        hsRow->addWidget(huoshuiSummary, 1); hsRow->addWidget(hsBtn); lay->addLayout(hsRow);
+        connect(hsBtn, &QPushButton::clicked, this, [this]() {
+            auto d = httpJson(QStringLiteral("/api/huoshui/fetch"), QStringLiteral("POST"));
+            statusBar()->showMessage(d.value(QStringLiteral("ok")).toBool()
+                ? d.value(QStringLiteral("message")).toString(QStringLiteral("开始刷新活水评分"))
+                : d.value(QStringLiteral("error")).toString());
+            refreshState();
+        });
 
         catalogSummary = new QLabel(QStringLiteral("—")); catalogSummary->setObjectName(QStringLiteral("Muted")); lay->addWidget(catalogSummary);
-        catalogTable = new QTableWidget(0, 8);
-        catalogTable->setHorizontalHeaderLabels({QStringLiteral("教学班"), QStringLiteral("课程"), QStringLiteral("教师"), QStringLiteral("学分"), QStringLiteral("类型"), QStringLiteral("时间 · 地点"), QStringLiteral("容量"), QStringLiteral("操作")});
+        catalogTable = new QTableWidget(0, 9);
+        catalogTable->setHorizontalHeaderLabels({QStringLiteral("教学班"), QStringLiteral("课程"), QStringLiteral("课程代码"), QStringLiteral("教师"), QStringLiteral("学分"), QStringLiteral("类型"), QStringLiteral("时间 · 地点"), QStringLiteral("容量"), QStringLiteral("操作")});
         catalogTable->setEditTriggers(QAbstractItemView::NoEditTriggers); catalogTable->setSelectionBehavior(QAbstractItemView::SelectRows);
         catalogTable->setAlternatingRowColors(true); catalogTable->verticalHeader()->setVisible(false);
         catalogTable->horizontalHeader()->setStretchLastSection(false);
         catalogTable->setShowGrid(false);
         catalogTable->setWordWrap(true);
-        catalogTable->setColumnWidth(0, 96); catalogTable->setColumnWidth(1, 200); catalogTable->setColumnWidth(2, 80); catalogTable->setColumnWidth(3, 48); catalogTable->setColumnWidth(4, 58); catalogTable->setColumnWidth(5, 360); catalogTable->setColumnWidth(6, 160); catalogTable->setColumnWidth(7, 84);
+        catalogTable->setColumnWidth(0, 96); catalogTable->setColumnWidth(1, 200); catalogTable->setColumnWidth(2, 100); catalogTable->setColumnWidth(3, 160); catalogTable->setColumnWidth(4, 48); catalogTable->setColumnWidth(5, 58); catalogTable->setColumnWidth(6, 350); catalogTable->setColumnWidth(7, 160); catalogTable->setColumnWidth(8, 84);
         catalogTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
         lay->addWidget(catalogTable, 1);
 
@@ -544,12 +568,12 @@ MainWindow::MainWindow(const QString &apiBase, bool useExternalApi) : api(apiBas
         auto *toprow = new QHBoxLayout(); filterSummary = new QLabel(QStringLiteral("—")); filterSummary->setObjectName(QStringLiteral("Body"));
         auto *reload = new QPushButton(QStringLiteral("重新筛选")); reload->setObjectName(QStringLiteral("Secondary"));
         toprow->addWidget(filterSummary, 1); toprow->addWidget(reload); lay->addLayout(toprow);
-        filterTable = new QTableWidget(0, 10);
-        filterTable->setHorizontalHeaderLabels({QStringLiteral("选"), QStringLiteral("教学班"), QStringLiteral("课程"), QStringLiteral("教师"), QStringLiteral("学分"), QStringLiteral("类型"), QStringLiteral("时间 · 地点"), QStringLiteral("余量"), QStringLiteral("状态"), QStringLiteral("操作")});
+        filterTable = new QTableWidget(0, 11);
+        filterTable->setHorizontalHeaderLabels({QStringLiteral("选"), QStringLiteral("教学班"), QStringLiteral("课程"), QStringLiteral("课程代码"), QStringLiteral("教师"), QStringLiteral("学分"), QStringLiteral("类型"), QStringLiteral("时间 · 地点"), QStringLiteral("余量"), QStringLiteral("状态"), QStringLiteral("操作")});
         filterTable->setEditTriggers(QAbstractItemView::NoEditTriggers); filterTable->setSelectionBehavior(QAbstractItemView::SelectRows);
         filterTable->setAlternatingRowColors(true); filterTable->verticalHeader()->setVisible(false); filterTable->setShowGrid(false);
         filterTable->setWordWrap(true);
-        filterTable->setColumnWidth(0, 34); filterTable->setColumnWidth(1, 90); filterTable->setColumnWidth(2, 190); filterTable->setColumnWidth(3, 80); filterTable->setColumnWidth(4, 48); filterTable->setColumnWidth(5, 58); filterTable->setColumnWidth(6, 300); filterTable->setColumnWidth(7, 60); filterTable->setColumnWidth(8, 96); filterTable->setColumnWidth(9, 84);
+        filterTable->setColumnWidth(0, 34); filterTable->setColumnWidth(1, 90); filterTable->setColumnWidth(2, 190); filterTable->setColumnWidth(3, 90); filterTable->setColumnWidth(4, 160); filterTable->setColumnWidth(5, 48); filterTable->setColumnWidth(6, 58); filterTable->setColumnWidth(7, 270); filterTable->setColumnWidth(8, 60); filterTable->setColumnWidth(9, 96); filterTable->setColumnWidth(10, 84);
         filterTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
         lay->addWidget(filterTable, 1);
         connect(reload, &QPushButton::clicked, this, [this]() { loadFilter(); });
@@ -654,7 +678,7 @@ MainWindow::MainWindow(const QString &apiBase, bool useExternalApi) : api(apiBas
         grabStats = new QLabel(QStringLiteral("尝试 0 · 成功 0 · 速率 0 次/秒 · 已运行 0 秒")); grabStats->setObjectName(QStringLiteral("Muted")); lay->addWidget(grabStats);
         queueTable = new QTableWidget(0, 8); queueTable->setHorizontalHeaderLabels({QStringLiteral("启用"), QStringLiteral("教学班"), QStringLiteral("课程"), QStringLiteral("教师"), QStringLiteral("时间 · 地点"), QStringLiteral("状态"), QStringLiteral("尝试"), QStringLiteral("操作")});
         queueTable->setEditTriggers(QAbstractItemView::NoEditTriggers); queueTable->verticalHeader()->setVisible(false); queueTable->setShowGrid(false); queueTable->setAlternatingRowColors(true);
-        queueTable->setColumnWidth(0, 46); queueTable->setColumnWidth(1, 96); queueTable->setColumnWidth(2, 220); queueTable->setColumnWidth(3, 80); queueTable->setColumnWidth(4, 340); queueTable->setColumnWidth(5, 90); queueTable->setColumnWidth(6, 50); queueTable->setColumnWidth(7, 70);
+        queueTable->setColumnWidth(0, 46); queueTable->setColumnWidth(1, 96); queueTable->setColumnWidth(2, 220); queueTable->setColumnWidth(3, 140); queueTable->setColumnWidth(4, 300); queueTable->setColumnWidth(5, 90); queueTable->setColumnWidth(6, 50); queueTable->setColumnWidth(7, 70);
         queueTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
         lay->addWidget(queueTable, 1);
         auto *lcap = new QLabel(QStringLiteral("实时日志")); lcap->setObjectName(QStringLiteral("Muted")); lay->addWidget(lcap);
@@ -684,7 +708,7 @@ MainWindow::MainWindow(const QString &apiBase, bool useExternalApi) : api(apiBas
         watchTable = new QTableWidget(0, 7);
         watchTable->setHorizontalHeaderLabels({QStringLiteral("教学班"), QStringLiteral("课程"), QStringLiteral("教师"), QStringLiteral("时间 · 地点"), QStringLiteral("余量"), QStringLiteral("申请 / 已选"), QStringLiteral("操作")});
         watchTable->setEditTriggers(QAbstractItemView::NoEditTriggers); watchTable->verticalHeader()->setVisible(false); watchTable->setShowGrid(false); watchTable->setAlternatingRowColors(true);
-        watchTable->setColumnWidth(0, 90); watchTable->setColumnWidth(1, 220); watchTable->setColumnWidth(2, 80); watchTable->setColumnWidth(3, 300); watchTable->setColumnWidth(4, 50); watchTable->setColumnWidth(5, 90); watchTable->setColumnWidth(6, 80);
+        watchTable->setColumnWidth(0, 90); watchTable->setColumnWidth(1, 220); watchTable->setColumnWidth(2, 140); watchTable->setColumnWidth(3, 280); watchTable->setColumnWidth(4, 50); watchTable->setColumnWidth(5, 90); watchTable->setColumnWidth(6, 80);
         watchTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
         lay->addWidget(watchTable, 1);
         auto *acap = new QLabel(QStringLiteral("退课提醒")); acap->setObjectName(QStringLiteral("H2")); lay->addWidget(acap);
@@ -821,7 +845,7 @@ static QString extractBundledBackend()
 {
     const QString base = QCoreApplication::applicationDirPath() + QStringLiteral("/runtime/backend");
     const char *names[] = {"app.py", "core.py", "webui/index.html", "webui/app.js", "webui/style.css",
-                           "data/all_courses_126.json", "data/course_schedule_126.json"};
+                           "data/all_courses_126.json", "data/course_schedule_126.json", "data/huoshui_teachers.json"};
     for (const char *name : names) {
         QFile src(QStringLiteral(":/backend/") + QString::fromLatin1(name));
         if (!src.open(QIODevice::ReadOnly)) return QString();
@@ -961,7 +985,7 @@ void MainWindow::fillQueueTable(const QJsonArray &arr)
         });
         queueTable->setCellWidget(r, 0, cb);
         auto set = [&](int c, const QString &s) { auto *it = new QTableWidgetItem(s); queueTable->setItem(r, c, it); };
-        set(1, tid); set(2, o.value(QStringLiteral("courseName")).toString()); set(3, o.value(QStringLiteral("staffName")).toString());
+        set(1, tid); set(2, o.value(QStringLiteral("courseName")).toString()); set(3, teacherLabel(o));
         set(4, o.value(QStringLiteral("classTimePlace")).toString()); set(5, queueStateText(o.value(QStringLiteral("state")).toString()));
         set(6, QString::number(o.value(QStringLiteral("attempts")).toInt()));
         auto *rb = new QPushButton(QStringLiteral("移除"));
@@ -1054,7 +1078,7 @@ void MainWindow::renderWatch()
         const QString tid = o.value(QStringLiteral("teachId")).toString();
         watchTable->setItem(r, 0, new QTableWidgetItem(tid));
         watchTable->setItem(r, 1, new QTableWidgetItem(o.value(QStringLiteral("courseName")).toString()));
-        watchTable->setItem(r, 2, new QTableWidgetItem(o.value(QStringLiteral("staffName")).toString()));
+        watchTable->setItem(r, 2, new QTableWidgetItem(teacherLabel(o)));
         watchTable->setItem(r, 3, new QTableWidgetItem(o.value(QStringLiteral("classTimePlace")).toString()));
         watchTable->setItem(r, 4, new QTableWidgetItem(o.value(QStringLiteral("remaining")).isDouble() ? QString::number(o.value(QStringLiteral("remaining")).toInt()) : QStringLiteral("—")));
         watchTable->setItem(r, 5, new QTableWidgetItem(QStringLiteral("%1 / %2").arg(o.value(QStringLiteral("applyNumber")).toInt()).arg(o.value(QStringLiteral("studentNumber")).toInt())));
@@ -1243,6 +1267,25 @@ void MainWindow::applyState()
     renderPlanTimetable();
     renderWatch();
 
+    auto hs = state.value(QStringLiteral("huoshui")).toObject();
+    const bool hsRunning = hs.value(QStringLiteral("running")).toBool();
+    if (huoshuiSummary) {
+        huoshuiSummary->setText(hs.value(QStringLiteral("fetchedAt")).toString().isEmpty()
+            ? QStringLiteral("活水评分尚未拉取")
+            : QStringLiteral("活水评分：%1 位老师 · %2").arg(hs.value(QStringLiteral("teacherCount")).toInt()).arg(hs.value(QStringLiteral("fetchedAt")).toString()));
+    }
+    if (wasHuoshuiRunning && !hsRunning) {
+        if (hs.value(QStringLiteral("ok")).toBool()) {
+            statusBar()->showMessage(QStringLiteral("活水评分已更新：%1 位老师有评分").arg(hs.value(QStringLiteral("teacherCount")).toInt()));
+            loadCatalog(catalogPage);
+            loadFilter();
+            loadPlanNames();
+        } else {
+            statusBar()->showMessage(QStringLiteral("活水评分刷新失败：") + hs.value(QStringLiteral("message")).toString());
+        }
+    }
+    wasHuoshuiRunning = hsRunning;
+
     auto fetch = state.value(QStringLiteral("fetch")).toObject();
     const bool fetching = fetch.value(QStringLiteral("running")).toBool();
     if (wasFetching && !fetching && fetch.value(QStringLiteral("ok")).toBool()) {
@@ -1269,12 +1312,13 @@ void MainWindow::loadCatalog(int page)
         auto o = items.at(r).toObject(); auto tid = o.value(QStringLiteral("teachId")).toString();
         auto *first = new QTableWidgetItem(tid); catalogTable->setItem(r, 0, first);
         catalogTable->setItem(r, 1, new QTableWidgetItem(o.value(QStringLiteral("courseName")).toString()));
-        catalogTable->setItem(r, 2, new QTableWidgetItem(o.value(QStringLiteral("staffName")).toString()));
-        catalogTable->setItem(r, 3, new QTableWidgetItem(jstr(o.value(QStringLiteral("creditHour")))));
-        catalogTable->setItem(r, 4, new QTableWidgetItem(o.value(QStringLiteral("courseType")).toString()));
-        catalogTable->setItem(r, 5, new QTableWidgetItem(o.value(QStringLiteral("classTimePlace")).toString()));
+        catalogTable->setItem(r, 2, new QTableWidgetItem(o.value(QStringLiteral("courseCode")).toString()));
+        catalogTable->setItem(r, 3, new QTableWidgetItem(teacherLabel(o)));
+        catalogTable->setItem(r, 4, new QTableWidgetItem(jstr(o.value(QStringLiteral("creditHour")))));
+        catalogTable->setItem(r, 5, new QTableWidgetItem(o.value(QStringLiteral("courseType")).toString()));
+        catalogTable->setItem(r, 6, new QTableWidgetItem(o.value(QStringLiteral("classTimePlace")).toString()));
         auto rem = o.value(QStringLiteral("remaining"));
-        catalogTable->setItem(r, 6, new QTableWidgetItem(rem.isNull() ? QStringLiteral("未公布") : QStringLiteral("%1 / %2").arg(rem.toInt()).arg(o.value(QStringLiteral("fullNumber")).toInt())));
+        catalogTable->setItem(r, 7, new QTableWidgetItem(rem.isNull() ? QStringLiteral("未公布") : QStringLiteral("%1 / %2").arg(rem.toInt()).arg(o.value(QStringLiteral("fullNumber")).toInt())));
         auto *b = new QPushButton(QStringLiteral("加入队列")); b->setStyleSheet(QStringLiteral("padding:2px 8px; font-size:12px;"));
         connect(b, &QPushButton::clicked, this, [this, tid]() {
             QJsonArray ids; ids.append(tid); QJsonObject body; body.insert(QStringLiteral("teachIds"), ids);
@@ -1282,7 +1326,7 @@ void MainWindow::loadCatalog(int page)
             statusBar()->showMessage(rr.value(QStringLiteral("ok")).toBool() ? QStringLiteral("已加入抢课队列：") + tid : rr.value(QStringLiteral("error")).toString());
             refreshState();
         });
-        catalogTable->setCellWidget(r, 7, b);
+        catalogTable->setCellWidget(r, 8, b);
     }
     catalogTable->resizeRowsToContents();
     int pages = qMax(1, (catalogTotal + 49) / 50);
@@ -1361,16 +1405,17 @@ void MainWindow::renderFilterView()
         filterTable->setCellWidget(r, 0, cb);
         filterTable->setItem(r, 1, new QTableWidgetItem(tid));
         filterTable->setItem(r, 2, new QTableWidgetItem(o.value(QStringLiteral("courseName")).toString() + (o.value(QStringLiteral("required")).toBool() ? QStringLiteral(" · 必修") : QString())));
-        filterTable->setItem(r, 3, new QTableWidgetItem(o.value(QStringLiteral("staffName")).toString()));
-        filterTable->setItem(r, 4, new QTableWidgetItem(jstr(o.value(QStringLiteral("creditHour")))));
-        filterTable->setItem(r, 5, new QTableWidgetItem(o.value(QStringLiteral("courseType")).toString()));
-        filterTable->setItem(r, 6, new QTableWidgetItem(o.value(QStringLiteral("classTimePlace")).toString()));
-        filterTable->setItem(r, 7, new QTableWidgetItem(o.value(QStringLiteral("remaining")).isNull() ? QStringLiteral("未公布") : QString::number(o.value(QStringLiteral("remaining")).toInt())));
+        filterTable->setItem(r, 3, new QTableWidgetItem(o.value(QStringLiteral("courseCode")).toString()));
+        filterTable->setItem(r, 4, new QTableWidgetItem(teacherLabel(o)));
+        filterTable->setItem(r, 5, new QTableWidgetItem(jstr(o.value(QStringLiteral("creditHour")))));
+        filterTable->setItem(r, 6, new QTableWidgetItem(o.value(QStringLiteral("courseType")).toString()));
+        filterTable->setItem(r, 7, new QTableWidgetItem(o.value(QStringLiteral("classTimePlace")).toString()));
+        filterTable->setItem(r, 8, new QTableWidgetItem(o.value(QStringLiteral("remaining")).isNull() ? QStringLiteral("未公布") : QString::number(o.value(QStringLiteral("remaining")).toInt())));
         QString bucketText = bucket == QStringLiteral("eligible") ? QStringLiteral("可选") : bucket == QStringLiteral("already") ? QStringLiteral("已申请") : bucket == QStringLiteral("conflict") ? QStringLiteral("时间冲突 · 可强选") : bucket == QStringLiteral("full") ? QStringLiteral("已满") : bucket;
-        filterTable->setItem(r, 8, new QTableWidgetItem(bucketText));
+        filterTable->setItem(r, 9, new QTableWidgetItem(bucketText));
         auto *b = new QPushButton(QStringLiteral("加入队列")); b->setStyleSheet(QStringLiteral("padding:2px 8px; font-size:12px;"));
         connect(b, &QPushButton::clicked, this, [this, tid]() { QJsonArray ids; ids.append(tid); QJsonObject body; body.insert(QStringLiteral("teachIds"), ids); httpJson(QStringLiteral("/api/queue_add"), QStringLiteral("POST"), body); refreshState(); });
-        filterTable->setCellWidget(r, 9, b);
+        filterTable->setCellWidget(r, 10, b);
         connect(cb, &QCheckBox::toggled, this, [this, tid](bool c) {
             QStringList next = pickedIds;
             if (c) { if (!next.contains(tid)) next.append(tid); } else next.removeAll(tid);
@@ -1394,7 +1439,7 @@ void MainWindow::syncPickedViews()
     for (auto v : state.value(QStringLiteral("picked")).toArray()) {
         auto o = v.toObject(); auto tid = o.value(QStringLiteral("teachId")).toString(); auto cn = o.value(QStringLiteral("courseName")).toString();
         pickedIds.append(tid); if (!names.contains(cn)) names.append(cn);
-        auto *it = new QListWidgetItem(QStringLiteral("%1  %2 · %3 · %4").arg(tid, cn, o.value(QStringLiteral("staffName")).toString(), o.value(QStringLiteral("classTimePlace")).toString().replace(QStringLiteral("\n"), QStringLiteral(" / "))));
+        auto *it = new QListWidgetItem(QStringLiteral("%1  %2 · %3 · %4").arg(tid, cn, teacherLabel(o), o.value(QStringLiteral("classTimePlace")).toString().replace(QStringLiteral("\n"), QStringLiteral(" / "))));
         it->setData(Qt::UserRole, tid); planPickedList->addItem(it);
     }
     requirements = names;
@@ -1430,6 +1475,8 @@ void MainWindow::renderPlanTimetable()
                 auto b = bv.toObject();
                 b.insert(QStringLiteral("courseName"), io.value(QStringLiteral("name")));
                 b.insert(QStringLiteral("staffName"), io.value(QStringLiteral("staffName")));
+                b.insert(QStringLiteral("huoshuiScore"), io.value(QStringLiteral("huoshuiScore")));
+                b.insert(QStringLiteral("huoshuiReviews"), io.value(QStringLiteral("huoshuiReviews")));
                 b.insert(QStringLiteral("teachId"), io.value(QStringLiteral("teachId")));
                 b.insert(QStringLiteral("courseCode"), io.value(QStringLiteral("courseCode")));
                 if (current) kept.append(b); else dashed.append(b);
@@ -1476,7 +1523,7 @@ void MainWindow::loadPlanPage(int offset, int previewIndex)
             auto io = iv.toObject();
             bool current = io.value(QStringLiteral("hasApplied")).toBool() || io.value(QStringLiteral("hasSelected")).toBool();
             QString nm = io.value(QStringLiteral("name")).toString().toHtmlEscaped() + QStringLiteral(" <span style='color:#6b7c93'>") + io.value(QStringLiteral("courseCode")).toString().toHtmlEscaped() + QStringLiteral("</span>");
-            QString staff = io.value(QStringLiteral("staffName")).toString().toHtmlEscaped() + (current ? QStringLiteral(" <span style='color:#1a7f37'>[当前]</span>") : QString());
+            QString staff = teacherLabel(io).toHtmlEscaped() + (current ? QStringLiteral(" <span style='color:#1a7f37'>[当前]</span>") : QString());
             html += QStringLiteral("<tr><td><b>%1</b></td><td>%2</td><td>%3</td><td>%4</td><td>%5</td></tr>")
                 .arg(nm, io.value(QStringLiteral("teachId")).toString().toHtmlEscaped(), staff, io.value(QStringLiteral("classTimePlace")).toString().toHtmlEscaped(), io.value(QStringLiteral("teachClassName")).toString().toHtmlEscaped());
         }

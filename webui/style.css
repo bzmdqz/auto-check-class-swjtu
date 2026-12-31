@@ -118,6 +118,7 @@ h3 { font-size: 15px; margin: 0; }
 .badge.amber { background: #fbf1dc; color: #96650a; }
 .badge.blue { background: #eaf0fb; color: #315b9d; }
 .badge.gray { background: #f0f2f5; color: #778196; }
+.hs-score { display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 5px; font-size: 11px; background: #fff3df; color: #a45b00; white-space: nowrap; cursor: help; }
 .row-actions { display: flex; gap: 5px; }
 .cell-max { max-width: 180px; }
 

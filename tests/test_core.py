@@ -6,12 +6,13 @@ import sys
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core import (GrabEngine, SwjtuAPI, classify_result, conflict_with, filter_courses,
-                  is_rate_limited, occupied_slots, parse_time_blocks, parse_weeks, plan_schedule,
-                  pre_cancel_ids, remaining_seats, slots_of)
+                  fetch_huoshui_teachers, is_rate_limited, occupied_slots, parse_time_blocks, parse_weeks,
+                  plan_schedule, pre_cancel_ids, remaining_seats, slots_of)
 
 
 class TimeParseTest(unittest.TestCase):
@@ -518,6 +519,40 @@ class ConcurrencyTest(unittest.TestCase):
             with open(path, encoding="utf-8") as f:
                 self.assertIn("writer", json.load(f))
             self.assertEqual(os.listdir(td), ["state.json"])
+
+
+class HuoshuiTest(unittest.TestCase):
+    def test_fetch_huoshui_teachers_weighted_scores(self):
+        import json
+
+        class FakeResp:
+            def __init__(self, payload):
+                self.payload = payload
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return json.dumps(self.payload, ensure_ascii=False).encode("utf-8")
+
+        payload = {"data": [
+            {"profId": 1, "courseId": "c1", "reviewCount": 2, "rateOverall": 4.0,
+             "updatedAt": "2026-01-01", "prof": {"id": 1, "name": "张三", "dept": {"name": "信息学院"}}},
+            {"profId": 1, "courseId": "c2", "reviewCount": 1, "rateOverall": 5.0,
+             "updatedAt": "2026-01-02", "prof": {"id": 1, "name": "张三", "dept": {"name": "信息学院"}}},
+            {"profId": 2, "courseId": "c1", "reviewCount": 0, "rateOverall": None,
+             "updatedAt": "2026-01-03", "prof": {"id": 2, "name": "李四"}},
+        ]}
+        with patch("core.urllib.request.urlopen", return_value=FakeResp(payload)):
+            doc = fetch_huoshui_teachers()
+        self.assertEqual(doc["totalRows"], 3)
+        self.assertEqual(doc["ratedProfCount"], 1)
+        self.assertEqual(doc["teacherCount"], 1)
+        self.assertEqual(doc["teachers"]["张三"]["score"], 4.33)
+        self.assertEqual(doc["teachers"]["张三"]["reviews"], 3)
 
 
 if __name__ == "__main__":

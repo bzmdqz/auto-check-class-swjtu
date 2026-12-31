@@ -7,5 +7,6 @@
     <file alias="webui/style.css">../webui/style.css</file>
     <file alias="data/all_courses_126.json">../data/all_courses_126.json</file>
     <file alias="data/course_schedule_126.json">../data/course_schedule_126.json</file>
+    <file alias="data/huoshui_teachers.json">../data/huoshui_teachers.json</file>
   </qresource>
 </RCC>

@@ -86,9 +86,13 @@
       <div>
         <div class="eyebrow">CATALOG · 全校课表</div>
         <h2>全校课表</h2>
-        <p>全校教学班。已内置下学期离线快照；选课开放后会自动热读取教务系统。搜索课程名、教师、课号或教学班。</p>
+        <p>全校教学班。已内置下学期离线快照；选课开放后会自动热读取教务系统。搜索课程名、教师、课号或教学班；教师列显示活水评分。</p>
       </div>
-      <button class="btn btn-outline" id="catFetchBtn">重新拉取全校课表</button>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
+        <span class="muted small" id="huoshuiMeta">活水评分加载中…</span>
+        <button class="btn btn-outline" id="huoshuiFetchBtn">刷新活水评分</button>
+        <button class="btn btn-outline" id="catFetchBtn">重新拉取全校课表</button>
+      </div>
     </div>
     <div class="card toolbar">
       <input id="catQ" class="input grow" placeholder="搜索：课程名 / 教师 / 课号 / 教学班…">
@@ -100,7 +104,7 @@
       <div class="table-summary"><span id="catSummary">—</span><span class="muted small" id="catMeta"></span></div>
       <div class="table-wrap">
         <table class="data-table">
-          <thead><tr><th>教学班</th><th>课程</th><th>教师</th><th>学分</th><th>类型</th><th>时间 · 地点</th><th>容量</th><th></th></tr></thead>
+          <thead><tr><th>教学班</th><th>课程</th><th>课程代码</th><th>教师</th><th>学分</th><th>类型</th><th>时间 · 地点</th><th>容量</th><th></th></tr></thead>
           <tbody id="catBody"></tbody>
         </table>
       </div>
@@ -118,7 +122,7 @@
       <div>
         <div class="eyebrow">SMART FILTER · 智能筛选</div>
         <h2>智能筛选</h2>
-        <p>结合「当前已选课表」的每一个已占用格子，按名字、老师、名额等条件筛选；勾选想选的课（冲突课可强选）后带到智能排课。</p>
+        <p>结合「当前已选课表」的每一个已占用格子，按名字、课程代码、老师、名额等条件筛选；教师列显示活水评分，勾选想选的课（冲突课可强选）后带到智能排课。</p>
       </div>
       <button class="btn btn-outline" id="filterRefreshBtn">重新筛选</button>
     </div>
@@ -130,7 +134,7 @@
     </div>
     <div class="card filter-card">
       <div class="filter-row">
-        <label class="filter-field"><span>课程名字</span><input id="fName" class="input" placeholder="课程名关键词…"></label>
+        <label class="filter-field"><span>课程名 / 代码</span><input id="fName" class="input" placeholder="课程名或课程代码…"></label>
         <label class="filter-field"><span>老师</span><input id="fTeacher" class="input" placeholder="教师姓名…"></label>
         <label class="filter-field"><span>名额（未满 / 已满）</span>
           <select id="fSeat" class="input">
@@ -159,7 +163,7 @@
       <div class="table-summary"><span id="fSummary">—</span><span class="filter-actions"><span class="muted small" id="fPickCount">已勾选 0 门</span><button class="btn btn-primary btn-sm" id="filterToPlanBtn">去智能排课 →</button><button class="btn btn-sm" id="filterClearPickBtn">清空勾选</button></span></div>
       <div class="table-wrap">
         <table class="data-table filter-table">
-          <thead><tr><th><input type="checkbox" id="fCheckAll" title="全选当前可勾选结果"></th><th>教学班</th><th>课程</th><th>教师</th><th>学分</th><th>时间 · 地点</th><th>余量</th><th>状态</th><th></th></tr></thead>
+          <thead><tr><th><input type="checkbox" id="fCheckAll" title="全选当前可勾选结果"></th><th>教学班</th><th>课程</th><th>课程代码</th><th>教师</th><th>学分</th><th>时间 · 地点</th><th>余量</th><th>状态</th><th></th></tr></thead>
           <tbody id="filterBody"></tbody>
         </table>
       </div>

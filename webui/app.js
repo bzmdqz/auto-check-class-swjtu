@@ -8,6 +8,7 @@ let catState = { q: '', type: '', campus: '', page: 1, pageSize: 50 };
 let catTotal = 0;
 let wasFetching = false;
 let wasCapfetching = false;
+let wasHuoshuiRunning = false;
 let filterShown = [];
 let filterItems = [];
 let planPreview = 0;
@@ -27,6 +28,13 @@ const PERIOD_TIMES = ['08:00-08:45', '08:50-09:35', '09:50-10:35', '10:40-11:25'
   '14:00-14:45', '14:50-15:35', '15:40-16:25', '16:40-17:25', '17:30-18:15',
   '19:30-20:15', '20:20-21:05', '21:10-21:55'];
 const courseKey = (c) => String((c && (c.courseCode || c.courseName)) || '');
+
+function teacherHtml(c) {
+  const name = esc((c && c.staffName) || '');
+  const score = c && c.huoshuiScore;
+  if (score === null || score === undefined || score === '' || isNaN(Number(score))) return name;
+  return name + ' <span class="hs-score" title="活水老师评分 ' + Number(score).toFixed(2) + ' · ' + esc(c.huoshuiReviews || 0) + ' 条评价">活水 ' + Number(score).toFixed(1) + '</span>';
+}
 
 function toast(msg, bad = false) {
   const el = $('toast');
@@ -135,6 +143,22 @@ function renderState() {
   if (wasCapfetching && !S.capfetch.running && S.capfetch.ok === true) toast('名额刷新完成');
   wasFetching = !!(S.fetch && S.fetch.running);
   wasCapfetching = !!(S.capfetch && S.capfetch.running);
+  const hs = S.huoshui || {};
+  if ($('huoshuiMeta')) $('huoshuiMeta').textContent = hs.fetchedAt
+    ? ('活水评分 ' + hs.teacherCount + ' 位老师 · ' + hs.fetchedAt)
+    : '尚未接入活水评分';
+  if ($('huoshuiFetchBtn')) {
+    $('huoshuiFetchBtn').disabled = !!hs.running;
+    $('huoshuiFetchBtn').textContent = hs.running ? '正在刷新活水…' : '刷新活水评分';
+  }
+  if (wasHuoshuiRunning && !hs.running) {
+    if (hs.ok) {
+      toast('活水评分已更新：' + hs.teacherCount + ' 位老师有评分');
+      loadCatalog(catState.page || 1);
+      if (filterResp) loadFilter();
+    } else toast('活水评分刷新失败：' + (hs.message || '未知错误'), true);
+  }
+  wasHuoshuiRunning = !!hs.running;
 }
 
 function weekDateRange() {
@@ -153,7 +177,7 @@ function schBlockHTML(b, dash) {
   const title = [b.teachId, b.courseName, b.staffName, b.room, b.text].filter(Boolean).join(' · ');
   return '<div class="sch-block' + (dash ? ' dashed' : '') + '" title="' + esc(title) + '"><b>' +
     (b.teachId ? esc(b.teachId) + ' ' : '') + esc(b.courseName) +
-    (b.staffName ? '（' + esc(b.staffName) + '）' : '') + '</b><span>地点: ' + esc(b.room || '—') + '</span></div>';
+    (b.staffName ? '（' + teacherHtml(b) + '）' : '') + '</b><span>地点: ' + esc(b.room || '—') + '</span></div>';
 }
 
 function weekOverlap(a, b) {
@@ -220,7 +244,7 @@ function renderTimetable() {
   if (courses.length) {
     html += '<div class="my-course-list"><div class="muted small" style="margin:10px 0 4px">已报上的课程（含时间待定的课程）</div>' +
       courses.map(c => '<div class="my-course-row"><b>' + esc(c.teachId) + '</b> ' + esc(c.courseName || '') +
-        (c.staffName ? ' · ' + esc(c.staffName) : '') + ' · <span class="muted small">' +
+        (c.staffName ? ' · ' + teacherHtml(c) : '') + ' · <span class="muted small">' +
         esc(c.classTimePlace || '时间待定').replace(/\n/g, '<br>') + '</span></div>').join('') + '</div>';
   }
   el.innerHTML = html;
@@ -233,7 +257,8 @@ function renderDataInfo() {
     '<div><b>' + (c.capacity || 0) + '</b>容量已查</div>' +
     '<div><b>' + (c.preferred || 0) + '</b>推荐/申请列表</div>' +
     '<div><b>' + esc(S.catalogMeta.fetchedAt || '—') + '</b>' + (S.catalogMeta.source === 'offline' ? '离线课表快照' : '课表快照时间') + '</div>' +
-    '<div><b>' + esc(S.capacityMeta.fetchedAt || '—') + '</b>容量快照时间</div></div>';
+    '<div><b>' + esc(S.capacityMeta.fetchedAt || '—') + '</b>容量快照时间</div>' +
+    '<div><b>' + esc((S.huoshui || {}).teacherCount || 0) + '</b>活水评分老师</div></div>';
   $('setWindowHint').textContent = (S.login && S.login.phaseText) ? S.login.phaseText : '—';
 }
 
@@ -248,7 +273,7 @@ function renderWatch() {
   $('watchBody').innerHTML = watch.map(w => '<tr>' +
     '<td><span class="tid">' + esc(w.teachId) + '</span><br><span class="muted small">' + esc(w.courseCode || '') + '</span></td>' +
     '<td><div class="cname">' + esc(w.courseName || '') + '</div></td>' +
-    '<td>' + esc(w.staffName || '') + '</td>' +
+    '<td>' + teacherHtml(w) + '</td>' +
     '<td class="ctime">' + esc(w.classTimePlace || '') + '</td>' +
     '<td class="num"><b>' + esc(w.remaining === null || w.remaining === undefined ? '—' : w.remaining) + '</b>' + (w.isFull ? '<div class="muted small">已满</div>' : '') + '</td>' +
     '<td class="num">' + esc(w.applyNumber === null || w.applyNumber === undefined ? '—' : w.applyNumber) + ' / ' + esc(w.studentNumber === null || w.studentNumber === undefined ? '—' : w.studentNumber) + '</td>' +
@@ -319,6 +344,14 @@ async function doCapacityFetch() {
   } catch (e) { toast('刷新失败：' + e.message, true); }
 }
 
+async function doHuoshuiFetch() {
+  try {
+    const j = await postJSON('/api/huoshui/fetch', {});
+    toast(j.message || '正在刷新活水评分…');
+    await refreshState();
+  } catch (e) { toast('刷新活水评分失败：' + e.message, true); }
+}
+
 /* ------------------------- catalog ------------------------- */
 
 async function loadCatalog(page) {
@@ -367,11 +400,12 @@ function watchBtn(c) {
 
 function renderCatalog(items) {
   const body = $('catBody');
-  if (!items || !items.length) { body.innerHTML = '<tr><td colspan="8" class="empty">没有匹配的课程</td></tr>'; return; }
+  if (!items || !items.length) { body.innerHTML = '<tr><td colspan="9" class="empty">没有匹配的课程</td></tr>'; return; }
   body.innerHTML = items.map(c => '<tr>' +
     '<td><span class="tid">' + esc(c.teachId) + '</span><br><span class="muted small">' + esc(c.teachClassName || '') + '</span></td>' +
-    '<td><div class="cname">' + esc(c.courseName) + '</div><div class="muted small">' + esc(c.courseCode) + '</div></td>' +
-    '<td>' + esc(c.staffName) + '</td>' +
+    '<td><div class="cname">' + esc(c.courseName) + '</div></td>' +
+    '<td><span class="tid">' + esc(c.courseCode || '') + '</span></td>' +
+    '<td>' + teacherHtml(c) + '</td>' +
     '<td class="num">' + esc(c.creditHour) + '</td>' +
     '<td><span class="badge ' + (c.courseType === '必修' ? 'red' : c.courseType === '限选' ? 'blue' : 'gray') + '">' + esc(c.courseType) + '</span></td>' +
     '<td class="ctime">' + (esc(c.classTimePlace) || '<span class="muted">未排时间</span>') + '</td>' +
@@ -412,7 +446,7 @@ function filterQuery() {
 }
 
 function filterPass(c, q) {
-  if (q.name && !(c.courseName || '').toLowerCase().includes(q.name)) return false;
+  if (q.name && !((c.courseName || '') + ' ' + (c.courseCode || '')).toLowerCase().includes(q.name)) return false;
   if (q.teacher && !(c.staffName || '').toLowerCase().includes(q.teacher)) return false;
   if (q.seat === 'eligible' && c.bucket !== 'eligible') return false;
   if (q.seat === 'open' && c.isFull) return false;
@@ -459,13 +493,14 @@ function renderFilter() {
   $('filterBody').innerHTML = show.length ? show.map(c => '<tr>' +
     '<td><input type="checkbox" class="pick-box" data-filter-pick="' + esc(c.teachId) + '" ' + (pickedSet.has(String(c.teachId)) ? 'checked ' : '') + ' title="' + (c.bucket === 'already' ? '已申请或同课程代码已选，可勾选用于换班排课' : c.bucket === 'conflict' ? '与当前课表冲突，可强行勾选' : c.bucket === 'full' ? '已满员，可勾选并尝试抢课' : '') + '"></td>' +
     '<td><span class="tid">' + esc(c.teachId) + '</span><br><span class="muted small" title="' + esc(c.teachClassName || '') + '">' + esc(shortClassNames(c.teachClassName)) + '</span></td>' +
-    '<td><div class="cname">' + esc(c.courseName) + '</div><div class="muted small">' + esc(c.courseCode) + '</div></td>' +
-    '<td>' + esc(c.staffName) + '</td><td class="num">' + esc(c.creditHour) + '</td>' +
+    '<td><div class="cname">' + esc(c.courseName) + '</div></td>' +
+    '<td><span class="tid">' + esc(c.courseCode || '') + '</span></td>' +
+    '<td>' + teacherHtml(c) + '</td><td class="num">' + esc(c.creditHour) + '</td>' +
     '<td class="ctime">' + esc(c.classTimePlace) + '</td>' +
     '<td>' + (c.remaining === null ? '—' : c.remaining) + '<span class="muted small"> / ' + esc(c.fullNumber) + '</span></td>' +
     '<td>' + filterBadge(c) + '</td>' +
     '<td>' + queueBtn(c) + ' ' + watchBtn(c) + '</td>' +
-    '</tr>').join('') : '<tr><td colspan="9" class="empty">没有符合筛选条件的课程</td></tr>';
+    '</tr>').join('') : '<tr><td colspan="10" class="empty">没有符合筛选条件的课程</td></tr>';
   $('fCheckAll').disabled = false;
 }
 
@@ -498,7 +533,7 @@ function renderPlanPicked() {
   const picked = (S && S.picked) || [];
   const codes = new Set(picked.map(courseKey).filter(Boolean));
   $('planPickedCount').textContent = codes.size + ' 门 · ' + picked.length + ' 个教学班';
-  el.innerHTML = picked.length ? picked.map(c => '<span class="chip-item"><b>' + esc(c.courseName) + '</b> ' + esc(c.staffName || '') +
+  el.innerHTML = picked.length ? picked.map(c => '<span class="chip-item"><b>' + esc(c.courseName) + '</b> ' + teacherHtml(c) +
     ' <span class="muted small">' + esc(c.courseCode || '') + ' · ' + esc(c.teachId || '') + (c.hasApplied ? ' · 已申请' : (c.hasSelected ? ' · 已选' : '')) + '</span></span>').join('') :
     '<span class="muted small">还没有在「智能筛选」勾选课程。先去勾选要修的课。</span>';
   renderPlanChoiceBox();
@@ -636,7 +671,7 @@ function renderPlanResult() {
       '<div class="row-actions"><button class="btn btn-sm' + (i === planPreview ? ' btn-primary' : '') + '" data-plan-preview="' + i + '">预览此方案</button>' +
       (fresh.length ? '<button class="btn btn-primary btn-sm" data-plan-queue="' + i + '">可抢教学班加入队列</button>' : '<span class="badge green">全部已在当前课表</span>') + '</div></div>' +
       '<table class="data-table"><thead><tr><th>课程 / 课程代码</th><th>教学班</th><th>教师</th><th>学分</th><th>时间 · 地点</th></tr></thead><tbody>' +
-      sol.items.map(it => '<tr><td class="cname">' + esc(it.name) + '<br><span class="muted small">' + esc(it.courseCode || '') + '</span></td><td class="tid">' + esc(it.teachId) + '<br><span class="muted small">' + esc(it.teachClassName || '') + '</span></td><td>' + esc(it.staffName) + (it.hasApplied || it.hasSelected ? ' <span class="badge green">当前</span>' : '') + '</td><td class="num">' + esc(it.creditHour) + '</td><td class="ctime">' + esc(it.classTimePlace) + '</td></tr>').join('') +
+      sol.items.map(it => '<tr><td class="cname">' + esc(it.name) + '<br><span class="muted small">' + esc(it.courseCode || '') + '</span></td><td class="tid">' + esc(it.teachId) + '<br><span class="muted small">' + esc(it.teachClassName || '') + '</span></td><td>' + teacherHtml(it) + (it.hasApplied || it.hasSelected ? ' <span class="badge green">当前</span>' : '') + '</td><td class="num">' + esc(it.creditHour) + '</td><td class="ctime">' + esc(it.classTimePlace) + '</td></tr>').join('') +
       '</tbody></table></div>';
   });
   h += pager;
@@ -794,6 +829,7 @@ function init() {
   $('ovFetchBtn').addEventListener('click', doFetchCourses);
   $('ovCapacityBtn').addEventListener('click', doCapacityFetch);
   $('catFetchBtn').addEventListener('click', doFetchCourses);
+  $('huoshuiFetchBtn').addEventListener('click', doHuoshuiFetch);
   $('catSearchBtn').addEventListener('click', () => loadCatalog(1));
   $('catQ').addEventListener('keydown', e => { if (e.key === 'Enter') loadCatalog(1); });
   $('catPrev').addEventListener('click', () => loadCatalog(Math.max(1, catState.page - 1)));

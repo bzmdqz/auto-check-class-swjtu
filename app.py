@@ -25,6 +25,7 @@ from core import (
     ApiError, SwjtuAPI, GrabEngine, slots_of, conflict_with, occupied_slots,
     filter_courses, plan_schedule, is_rate_limited, json_load, json_dump, now_str, is_full,
     parse_time_blocks, remaining_seats, pre_cancel_ids, classify_result,
+    fetch_huoshui_teachers,
 )
 
 ROOT = Path(__file__).resolve().parent
@@ -90,6 +91,10 @@ MY_DOC = _load_json_file("my_courses_126.json", {}) or {}
 MY_COURSES: list = list(MY_DOC.get("items") or [])
 STU_DOC = _load_json_file("student_126.json", {}) or {}
 PARAM_DOC = _load_json_file("parameters_126.json", {}) or {}
+HUOSHUI_FILE = DATA / "huoshui_teachers.json"
+HUOSHUI_DOC = _load_json_file("huoshui_teachers.json", {}) or {}
+HUOSHUI_TEACHERS = dict(HUOSHUI_DOC.get("teachers") or {})
+HUOSHUI_STATE = {"running": False, "message": "", "ok": None}
 ENRICHED: list = []
 WATCH_PREV: dict[str, dict] = {}
 ALERTS: list[dict] = []
@@ -121,6 +126,10 @@ def rebuild_enriched():
             d["status"] = "已选"
             if not d.get("classTimePlace"):
                 d["classTimePlace"] = m.get("classTimePlace") or ""
+        hs = HUOSHUI_TEACHERS.get(str(d.get("staffName") or "").strip())
+        if hs:
+            d["huoshuiScore"] = hs.get("score")
+            d["huoshuiReviews"] = int(hs.get("reviews") or 0)
         out.append(d)
     ENRICHED = out
 
@@ -233,7 +242,9 @@ def timetable_blocks():
             if key in seen:
                 continue
             seen.add(key)
+            hs = HUOSHUI_TEACHERS.get(str(row.get("staffName") or "").strip()) or {}
             out.append({"courseName": row.get("courseName"), "courseCode": row.get("courseCode"), "staffName": row.get("staffName"),
+                        "huoshuiScore": hs.get("score"), "huoshuiReviews": int(hs.get("reviews") or 0),
                         "day": b["day"], "start": b["start"], "end": b["end"],
                         "room": b["room"], "weeks": b["weeks"], "text": b["text"],
                         "teachId": row.get("teachId"), "courseType": row.get("courseType"),
@@ -245,7 +256,9 @@ def timetable_blocks():
             if key in seen:
                 continue
             seen.add(key)
+            hs = HUOSHUI_TEACHERS.get(str(row.get("staffName") or "").strip()) or {}
             out.append({"courseName": row.get("courseName"), "courseCode": row.get("courseCode"), "staffName": row.get("staffName"),
+                        "huoshuiScore": hs.get("score"), "huoshuiReviews": int(hs.get("reviews") or 0),
                         "day": b["day"], "start": b["start"], "end": b["end"],
                         "room": b["room"], "weeks": b["weeks"], "text": b["text"],
                         "teachId": row.get("teachId"), "courseType": row.get("courseType"),
@@ -304,6 +317,20 @@ def _fetch_capacity_worker():
         CAPFETCH_STATE.update(running=False, message="容量刷新完成", ok=True)
     except Exception as exc:  # noqa: BLE001
         CAPFETCH_STATE.update(running=False, message=str(exc), ok=False)
+
+
+def _huoshui_fetch_worker():
+    try:
+        doc = fetch_huoshui_teachers()
+        with LOCK:
+            json_dump(str(HUOSHUI_FILE), doc)
+            HUOSHUI_DOC.clear(); HUOSHUI_DOC.update(doc)
+            HUOSHUI_TEACHERS.clear(); HUOSHUI_TEACHERS.update(doc.get("teachers") or {})
+            rebuild_enriched()
+            refresh_occupied()
+        HUOSHUI_STATE.update(running=False, message="活水评分已更新", ok=True)
+    except Exception as exc:  # noqa: BLE001
+        HUOSHUI_STATE.update(running=False, message=str(exc), ok=False)
 
 
 def _live_sync_worker():
@@ -509,6 +536,15 @@ def state_payload():
     _maybe_watch_check()
     login = get_login()
     _maybe_live_sync(login)
+    timetable_courses = []
+    for row in MY_COURSES:
+        item = {k: row.get(k) for k in ("teachId", "courseCode", "courseName", "staffName",
+                                         "classTimePlace", "creditHour", "courseType", "campusName")}
+        hs = HUOSHUI_TEACHERS.get(str(row.get("staffName") or "").strip()) or {}
+        item["huoshuiScore"] = hs.get("score")
+        item["huoshuiReviews"] = int(hs.get("reviews") or 0)
+        item["status"] = row.get("status") or "已选"
+        timetable_courses.append(item)
     return {
         "now": now_str(),
         "settings": settings,
@@ -522,12 +558,7 @@ def state_payload():
         "liveSync": dict(LIVE_SYNC),
         "grab": gs,
         "timetable": timetable_blocks(),
-        "timetableCourses": [
-            {**{k: row.get(k) for k in ("teachId", "courseCode", "courseName", "staffName",
-                                         "classTimePlace", "creditHour", "courseType", "campusName")},
-             "status": row.get("status") or "已选"}
-            for row in MY_COURSES
-        ],
+        "timetableCourses": timetable_courses,
         "myMeta": {"fetchedAt": MY_DOC.get("fetchedAt") or "",
                    "studentName": (login.get("student") or {}).get("studentName") or ""},
         "facets": catalog_facets(),
@@ -535,6 +566,14 @@ def state_payload():
         "watch": watch_view(),
         "alerts": list(ALERTS[:80]),
         "watchState": dict(WATCH_STATE),
+        "huoshui": {
+            "fetchedAt": HUOSHUI_DOC.get("fetchedAt") or "",
+            "teacherCount": len(HUOSHUI_TEACHERS),
+            "totalRows": int(HUOSHUI_DOC.get("totalRows") or 0),
+            "running": bool(HUOSHUI_STATE.get("running")),
+            "message": HUOSHUI_STATE.get("message") or "",
+            "ok": HUOSHUI_STATE.get("ok"),
+        },
     }
 
 
@@ -553,7 +592,7 @@ def picked_view():
         if c:
             item = {k: c.get(k) for k in ("teachId", "courseCode", "courseName", "staffName", "classTimePlace",
                                             "creditHour", "courseType", "campusName",
-                                            "hasApplied", "hasSelected")}
+                                            "hasApplied", "hasSelected", "huoshuiScore", "huoshuiReviews")}
             item["blocks"] = parse_time_blocks(c.get("classTimePlace") or "")
             item["bucket"] = ("already" if c.get("hasApplied") or c.get("hasSelected")
                               else "conflict" if conflict_with(c.get("classTimePlace") or "", CURRENT_OCCUPIED)
@@ -572,7 +611,7 @@ def watch_view():
         c = by_id.get(tid, {})
         cap = CAPACITY.get(tid, {})
         d = {k: c.get(k) for k in ("teachId", "courseCode", "courseName", "staffName", "classTimePlace",
-                                   "creditHour", "hasApplied", "hasSelected")}
+                                   "creditHour", "hasApplied", "hasSelected", "huoshuiScore", "huoshuiReviews")}
         d.update({k: cap.get(k) for k in ("studentNumber", "applyNumber", "fullNumber", "hasApplied", "hasSelected")
                   if k in cap})
         d["teachId"] = tid
@@ -769,7 +808,7 @@ def _catalog_item(c: dict, taken_codes=None) -> dict:
     d = {k: c.get(k) for k in ("teachId", "courseCode", "courseName", "teachClassId", "teachClassName",
                                "creditHour", "courseType", "collegeName", "staffName", "classTimePlace",
                                "campusName", "studentNumber", "applyNumber", "fullNumber",
-                               "hasApplied", "hasSelected")}
+                               "hasApplied", "hasSelected", "huoshuiScore", "huoshuiReviews")}
     d["remaining"] = remaining_seats(c)
     d["isFull"] = is_full(c)
     d["conflict"] = conflict_with(c.get("classTimePlace") or "", CURRENT_OCCUPIED)
@@ -884,6 +923,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._api_courses_fetch()
             if path == "/api/capacity/fetch":
                 return self._api_capacity_fetch()
+            if path == "/api/huoshui/fetch":
+                return self._api_huoshui_fetch()
             if path == "/api/plan":
                 return self._api_plan(body)
             if path == "/api/queue_add":
@@ -1174,6 +1215,14 @@ class Handler(BaseHTTPRequestHandler):
             CAPFETCH_STATE.update(running=True, done=0, total=len(CATALOG), message="开始刷新容量…", ok=None)
         threading.Thread(target=_fetch_capacity_worker, daemon=True).start()
         return self._json({"ok": True, "capfetch": CAPFETCH_STATE})
+
+    def _api_huoshui_fetch(self):
+        with LOCK:
+            if HUOSHUI_STATE.get("running"):
+                return self._json({"ok": True, "message": "正在刷新活水评分"})
+            HUOSHUI_STATE.update(running=True, message="正在拉取活水老师评分…", ok=None)
+        threading.Thread(target=_huoshui_fetch_worker, daemon=True).start()
+        return self._json({"ok": True, "message": "开始刷新活水评分"})
 
     def _api_plan(self, body):
         picked = picked_view()

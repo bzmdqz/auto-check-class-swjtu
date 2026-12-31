@@ -23,6 +23,7 @@ from typing import Any, Callable, Iterable
 
 BASE_URL = "https://yhxt.swjtu.edu.cn/yethan"
 SELECTION_URL = "https://yhxt.swjtu.edu.cn/study/teach/selection/index"
+HUOSHUI_BASE_URL = "https://api.huoshui.org"
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -633,6 +634,7 @@ def plan_schedule(requirements: list[str], courses: list, occupied: frozenset,
                 "creditHour": c.get("creditHour"), "courseType": c.get("courseType"),
                 "classTimePlace": c.get("classTimePlace"), "campusName": c.get("campusName"),
                 "hasApplied": bool(c.get("hasApplied")), "hasSelected": bool(c.get("hasSelected")),
+                "huoshuiScore": c.get("huoshuiScore"), "huoshuiReviews": c.get("huoshuiReviews"),
                 "blocks": [{"day": b["day"], "start": b["start"], "end": b["end"],
                            "room": b["room"], "weeks": b["weeks"], "text": b["text"]}
                           for b in parse_time_blocks(c.get("classTimePlace") or "")],
@@ -888,6 +890,82 @@ class GrabEngine:
                 "logSeq": self.log_seq,
                 "stopReason": self.stop_reason,
             }
+
+
+# ---------------------------------------------------------------------------
+# 活水（api.huoshui.org）老师评分
+# ---------------------------------------------------------------------------
+
+
+def fetch_huoshui_teachers() -> dict:
+    """拉取活水全部课程-老师评价并按老师汇总成加权评分（只保留有评价的老师）。"""
+    headers = {"User-Agent": USER_AGENT, "Accept": "application/json",
+               "Origin": "https://app.huoshui.org", "Referer": "https://app.huoshui.org/"}
+
+    def page(cursor):
+        params = {"limit": "1000", "sort": "asc"}
+        if cursor:
+            params.update(cursor)
+        url = HUOSHUI_BASE_URL + "/courses/course-prof-stats?" + urllib.parse.urlencode(params)
+        req = urllib.request.Request(url, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                payload = json.loads(resp.read().decode("utf-8", "replace"))
+        except Exception as exc:  # noqa: BLE001
+            raise ApiError("活水接口请求失败：" + str(exc)) from exc
+        data = payload.get("data") if isinstance(payload, dict) else None
+        if not isinstance(data, list):
+            raise ApiError("活水接口返回格式异常：" + str(payload)[:200])
+        return data
+
+    rows, cursor, pages = [], None, 0
+    while pages < 40:
+        data = page(cursor)
+        pages += 1
+        if not data:
+            break
+        rows.extend(data)
+        last = data[-1]
+        nxt = {"updatedAt": last.get("updatedAt"), "courseId": str(last.get("courseId")),
+               "profId": str(last.get("profId"))}
+        if nxt == cursor:
+            break
+        cursor = nxt
+        if len(data) < 1000:
+            break
+    if not rows:
+        raise ApiError("活水接口返回空数据")
+
+    profs = {}
+    for row in rows:
+        p = row.get("prof") or {}
+        pid = str(row.get("profId") or p.get("id") or "")
+        name = str(p.get("name") or "").strip()
+        if not pid or not name:
+            continue
+        cur = profs.setdefault(pid, {"name": name, "reviews": 0, "weighted": 0.0})
+        cnt = int(row.get("reviewCount") or 0)
+        cur["reviews"] += cnt
+        if cnt and row.get("rateOverall") is not None:
+            cur["weighted"] += float(row.get("rateOverall")) * cnt
+        dept = (p.get("dept") or {}).get("name") or ""
+        if dept:
+            cur["dept"] = dept
+
+    by_name = {}
+    for pid, p in profs.items():
+        if p["reviews"] <= 0:
+            continue
+        item = {"profId": pid, "score": round(p["weighted"] / p["reviews"], 2),
+                "reviews": p["reviews"]}
+        if p.get("dept"):
+            item["dept"] = p["dept"]
+        old = by_name.get(p["name"])
+        if old is None or item["reviews"] > old["reviews"]:
+            by_name[p["name"]] = item
+    return {"fetchedAt": now_str(), "source": HUOSHUI_BASE_URL + "/courses/course-prof-stats",
+            "totalRows": len(rows), "ratedProfCount": sum(1 for p in profs.values() if p["reviews"] > 0),
+            "teacherCount": len(by_name), "teachers": by_name}
 
 
 # ---------------------------------------------------------------------------
