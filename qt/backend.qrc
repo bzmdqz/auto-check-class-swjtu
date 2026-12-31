@@ -1,0 +1,11 @@
+<RCC>
+  <qresource prefix="/backend">
+    <file alias="app.py">../app.py</file>
+    <file alias="core.py">../core.py</file>
+    <file alias="webui/index.html">../webui/index.html</file>
+    <file alias="webui/app.js">../webui/app.js</file>
+    <file alias="webui/style.css">../webui/style.css</file>
+    <file alias="data/all_courses_126.json">../data/all_courses_126.json</file>
+    <file alias="data/course_schedule_126.json">../data/course_schedule_126.json</file>
+  </qresource>
+</RCC>

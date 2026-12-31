@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Local runtime data and personal state (never commit)
+data/*
+!data/all_courses_126.json
+!data/course_schedule_126.json
+logs/
+
+# Build artifacts and release packages
+qt/build/
+*.zip
+*.log
+*.out
+
+# Local working files
+AGENTS.md
+HANDOFF.md
+memory.md
+使用说明.txt
+_web/
+docs/
+.vscode/
+.idea/
+*.user
