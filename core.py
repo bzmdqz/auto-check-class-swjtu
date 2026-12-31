@@ -419,6 +419,12 @@ def occupied_texts(preferred: list, my_courses: list) -> list[dict]:
     return list(rows.values())
 
 
+def merge_selected_picked(picked: list[str], courses: list) -> list[str]:
+    """排课默认勾选当前已选上的教学班，同时保留用户原有的勾选。"""
+    selected = [str(c.get("teachId")) for c in courses or [] if c.get("hasSelected") and c.get("teachId")]
+    return list(dict.fromkeys(selected + [str(x) for x in picked or []]))
+
+
 def pre_cancel_ids(target_ids: list[str], courses: list, preferred_ids: set[str]) -> list[str]:
     """抢课前要取消的已申请/已选教学班：同课程代码，或同属优选课且时间冲突。"""
     by_id = {str(c.get("teachId")): c for c in courses or []}

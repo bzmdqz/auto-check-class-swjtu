@@ -25,7 +25,7 @@ from urllib.parse import urlparse, parse_qs
 from core import (
     ApiError, SwjtuAPI, GrabEngine, slots_of, conflict_with, occupied_slots,
     filter_courses, plan_schedule, is_rate_limited, json_load, json_dump, now_str, is_full,
-    parse_time_blocks, remaining_seats, pre_cancel_ids, classify_result,
+    parse_time_blocks, remaining_seats, pre_cancel_ids, classify_result, merge_selected_picked,
     fetch_huoshui_teachers,
 )
 
@@ -135,6 +135,13 @@ def rebuild_enriched():
     ENRICHED = out
 
 
+def seed_selected_picked():
+    merged = merge_selected_picked(STATE.get("picked") or [], ENRICHED)
+    if merged != list(STATE.get("picked") or []):
+        STATE["picked"] = merged
+        json_dump(str(STATE_FILE), STATE)
+
+
 rebuild_enriched()
 for _wid in STATE.get("watch", []):
     _wr = CAPACITY.get(str(_wid))
@@ -157,6 +164,7 @@ if not STATE.get("pickedSeeded"):
         STATE["requirements"] = list(DEFAULT_PICKED_NAMES)
     STATE["pickedSeeded"] = True
     json_dump(str(STATE_FILE), STATE)
+seed_selected_picked()
 
 
 def get_login():
@@ -1087,6 +1095,7 @@ class Handler(BaseHTTPRequestHandler):
                 json_dump(str(DATA / "parameters_126.json"), PARAM_DOC)
             rebuild_enriched()
             refresh_occupied()
+            seed_selected_picked()
         return self._json({"ok": True, "message": "已验证登录状态：" + str(info.get("studentName", "")),
                             "login": get_login()})
 

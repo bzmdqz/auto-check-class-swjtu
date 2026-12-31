@@ -1049,6 +1049,7 @@ void MainWindow::passwordLogin()
         loginPwdMsg->setText(d.value(QStringLiteral("message")).toString());
         loginPass->clear();
         loginCode->clear();
+        settingsLoaded = false;
         refreshState();
         loadCatalog(1);
         loadFilter();

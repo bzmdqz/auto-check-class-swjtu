@@ -12,7 +12,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core import (GrabEngine, SwjtuAPI, classify_result, conflict_with, filter_courses,
                   fetch_huoshui_teachers, is_rate_limited, occupied_slots, occupied_texts,
-                  parse_time_blocks, parse_weeks, plan_schedule, pre_cancel_ids, remaining_seats, slots_of)
+                  merge_selected_picked, parse_time_blocks, parse_weeks, plan_schedule, pre_cancel_ids,
+                  remaining_seats, slots_of)
 
 
 class TimeParseTest(unittest.TestCase):
@@ -40,6 +41,15 @@ class TimeParseTest(unittest.TestCase):
 
 
 class FilterPlanTest(unittest.TestCase):
+    def test_merge_selected_picked(self):
+        rows = [
+            {"teachId": "a", "hasSelected": True},
+            {"teachId": "b", "hasSelected": False},
+            {"teachId": "c", "hasSelected": True},
+        ]
+        self.assertEqual(merge_selected_picked([], rows), ["a", "c"])
+        self.assertEqual(merge_selected_picked(["b", "a"], rows), ["a", "c", "b"])
+
     def test_filter_courses(self):
         rows = [
             {"teachId": "a", "courseName": "A", "classTimePlace": "1-17周 星期一 1-2节", "fullNumber": 50, "studentNumber": 1, "applyNumber": 0, "hasApplied": True},

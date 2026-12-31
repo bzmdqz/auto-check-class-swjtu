@@ -844,6 +844,7 @@ async function doPasswordLogin() {
     $('loginCaptcha').style.display = 'none';
     $('loginPwdHint').textContent = '已登录，ytoken 已写入';
     await refreshState();
+    if (S && S.settings) $('setCookie').value = S.settings.cookie || '';
     await loadCatalog(1);
     await loadFilter();
   } catch (e) {
