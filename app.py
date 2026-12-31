@@ -296,8 +296,8 @@ def _fetch_capacity_worker():
             out.update(part)
             CAPFETCH_STATE["done"] = min(len(ids), i + 100)
         doc = {"termId": str(STATE.get("termId") or "126"), "fetchedAt": now_str(), "items": out}
-        json_dump(str(DATA / "capacity_126.json"), doc)
         with LOCK:
+            json_dump(str(DATA / "capacity_126.json"), doc)
             CAPACITY.clear(); CAPACITY.update(out); CAP_META["fetchedAt"] = doc["fetchedAt"]
             rebuild_enriched()
             refresh_occupied()
@@ -311,11 +311,17 @@ def _live_sync_worker():
         api = SwjtuAPI(STATE.get("cookie", ""))
         _refresh_course_mode(api)
         _refresh_selection(api)
-        if not FETCH_STATE.get("running"):
-            FETCH_STATE.update(running=True, done=0, total=0, message="选课时间到，正在热读取全校课表…", ok=None)
+        with LOCK:
+            run_courses = not FETCH_STATE.get("running")
+            if run_courses:
+                FETCH_STATE.update(running=True, done=0, total=0, message="选课时间到，正在热读取全校课表…", ok=None)
+        if run_courses:
             _fetch_courses_worker()
-        if FETCH_STATE.get("ok") and not CAPFETCH_STATE.get("running"):
-            CAPFETCH_STATE.update(running=True, done=0, total=len(CATALOG), message="正在热刷新名额…", ok=None)
+        with LOCK:
+            run_capacity = bool(FETCH_STATE.get("ok") and not CAPFETCH_STATE.get("running"))
+            if run_capacity:
+                CAPFETCH_STATE.update(running=True, done=0, total=len(CATALOG), message="正在热刷新名额…", ok=None)
+        if run_capacity:
             _fetch_capacity_worker()
     except Exception as exc:  # noqa: BLE001
         LIVE_SYNC["error"] = str(exc)
@@ -472,8 +478,9 @@ def _cancel_request(api, teach_id: str) -> dict:
 # ---------------------------------------------------------------------------
 
 
-def _queue_view():
-    gs = GRAB.status()
+def _queue_view(gs=None):
+    if gs is None:
+        gs = GRAB.status()
     recs = {r["teachId"]: r for r in gs.get("records") or []}
     with LOCK:
         out = []
@@ -493,13 +500,13 @@ def _queue_view():
 
 
 def state_payload():
+    gs = GRAB.status()
     with LOCK:
         settings = {k: STATE.get(k) for k in ("cookie", "threads", "delay_min_ms", "delay_max_ms",
                                                 "ignore_time_conflict", "auto_cancel", "duration_sec", "stop_on_all_success",
                                                 "termId", "requirements")}
-        q = _queue_view()
+        q = _queue_view(gs)
     _maybe_watch_check()
-    gs = GRAB.status()
     login = get_login()
     _maybe_live_sync(login)
     return {
@@ -1145,9 +1152,10 @@ class Handler(BaseHTTPRequestHandler):
             _refresh_selection(api)
         except Exception as exc:  # noqa: BLE001
             return self._json({"ok": False, "error": "刷新选课状态失败：" + str(exc)}, 400)
-        if FETCH_STATE.get("running"):
-            return self._json({"ok": True, "fetch": FETCH_STATE, "message": "正在拉取中"})
-        FETCH_STATE.update(running=True, done=0, total=0, message="开始拉取全校课表…", ok=None)
+        with LOCK:
+            if FETCH_STATE.get("running"):
+                return self._json({"ok": True, "fetch": FETCH_STATE, "message": "正在拉取中"})
+            FETCH_STATE.update(running=True, done=0, total=0, message="开始拉取全校课表…", ok=None)
         threading.Thread(target=_fetch_courses_worker, daemon=True).start()
         return self._json({"ok": True, "fetch": FETCH_STATE})
 
@@ -1160,9 +1168,10 @@ class Handler(BaseHTTPRequestHandler):
             _refresh_selection(api)
         except Exception as exc:  # noqa: BLE001
             return self._json({"ok": False, "error": "刷新选课状态失败：" + str(exc)}, 400)
-        if CAPFETCH_STATE.get("running"):
-            return self._json({"ok": True, "capfetch": CAPFETCH_STATE, "message": "正在刷新容量中"})
-        CAPFETCH_STATE.update(running=True, done=0, total=len(CATALOG), message="开始刷新容量…", ok=None)
+        with LOCK:
+            if CAPFETCH_STATE.get("running"):
+                return self._json({"ok": True, "capfetch": CAPFETCH_STATE, "message": "正在刷新容量中"})
+            CAPFETCH_STATE.update(running=True, done=0, total=len(CATALOG), message="开始刷新容量…", ok=None)
         threading.Thread(target=_fetch_capacity_worker, daemon=True).start()
         return self._json({"ok": True, "capfetch": CAPFETCH_STATE})
 

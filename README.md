@@ -24,7 +24,7 @@
 
 ### 下载 Release（推荐）
 
-1. 打开 [最新 Release](https://github.com/bzmdqz/auto-check-class-swjtu/releases/latest)，下载 `AutoClassQt-win64-v1.2.zip` 并解压到可写目录。
+1. 打开 [最新 Release](https://github.com/bzmdqz/auto-check-class-swjtu/releases/latest)，下载 `AutoClassQt-win64-v1.3.zip` 并解压到可写目录。
 2. 确认电脑上装有 **Python 3.10+**，并且 `python` 能在终端中直接运行。Qt 界面负责显示，后端仍由系统 Python 启动。
 3. 双击 `AutoClassQt.exe`。首次启动会把内置后端释放到当前用户的 `%LOCALAPPDATA%\auto_class\AutoClassQt\backend`。
 4. 打开「07 设置」登录：可以用账号 + 密码 + 图形验证码获取 `ytoken`，也可以粘贴浏览器 Cookie。
@@ -60,6 +60,7 @@ python app.py
 - 抢课队列里的每个教学班可以单独启用/停用。多线程 worker 会按设定的延迟范围发送选课请求。
 - 开始抢课前，若队列中的教学班与当前**已申请或已选中**的课程同属一个课程代码，会先取消旧课程，再抢新的教学班。
 - 选课请求返回成功还不算结束：程序会重新拉取课表确认，确认已选中才把队列标记为「已选上」；重复选课、已满、未到时间等失败会如实显示。
+- 状态轮询、后台抓取和抢课成功回调可以同时运行；成功回调在引擎锁外触发，后台状态接口不会和抢课线程互相等待。
 - 余量报警支持把课程加入监控；名额从 0 变为有余额时产生提醒。开启「自动抢课」后，提醒触发时同样会先处理同代码旧课，再自动抢新教学班。
 
 ## 目录结构
@@ -93,7 +94,7 @@ python -m py_compile app.py core.py
 node --check webui/app.js
 ```
 
-当前测试集覆盖选课客户端请求、冲突筛选、排课、自动取消、队列状态与登录接口等 24 个用例。
+当前测试集覆盖选课客户端请求、冲突筛选、排课、自动取消、队列状态、登录接口与并发安全等 27 个用例。
 
 重新构建 Qt 界面（Windows，Qt 6 + MinGW + CMake + Ninja）：
 

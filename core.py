@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import os
 import random
 import re
 import threading
@@ -28,6 +29,7 @@ USER_AGENT = (
 )
 REQUEST_TIMEOUT = 20
 MAX_CAPACITY_BATCH = 100
+_JSON_LOCK = threading.Lock()
 
 
 class ApiError(RuntimeError):
@@ -731,6 +733,7 @@ class GrabEngine:
         self.workers: list[threading.Thread] = []
         self.active: list[str] = []
         self.records: dict[str, dict] = {}
+        self._notified: set[str] = set()
         self.logs: deque = deque(maxlen=2000)
         self.log_seq = 0
         self.cursor = 0
@@ -755,6 +758,7 @@ class GrabEngine:
                 "attempts": 0, "success": False, "state": "pending", "message": "",
                 "lastAt": 0.0,
             } for it in items}
+            self._notified.clear()
             self.logs.clear()
             self.log_seq = 0
             self.cursor = 0
@@ -837,11 +841,14 @@ class GrabEngine:
                     else:
                         rec["state"] = "pending"
                     self._log(name, tid, kind, message[:200], ms)
-                    if rec["success"] and self.on_success:
-                        try:
-                            self.on_success(tid)
-                        except Exception:
-                            pass
+                    notify = bool(rec["success"] and self.on_success and tid not in self._notified)
+                    if notify:
+                        self._notified.add(tid)
+                if notify:
+                    try:
+                        self.on_success(tid)
+                    except Exception:
+                        pass
                 # 访问延迟：每个线程自己在每次请求后随机等待
                 if dmax > 0:
                     delay = random.uniform(min(dmin, dmax), max(dmin, dmax)) / 1000.0
@@ -897,8 +904,8 @@ def json_load(path: str, default=None):
 
 
 def json_dump(path: str, obj) -> None:
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(obj, f, ensure_ascii=False, indent=1)
-    import os
-    os.replace(tmp, path)
+    tmp = f"{path}.{threading.get_ident()}.{time.time_ns()}.tmp"
+    with _JSON_LOCK:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(obj, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, path)

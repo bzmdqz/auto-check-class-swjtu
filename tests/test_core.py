@@ -3,6 +3,7 @@
 
 import os
 import sys
+import threading
 import time
 import unittest
 
@@ -289,6 +290,42 @@ class EngineTest(unittest.TestCase):
         self.assertTrue(st["records"][0]["success"])
         self.assertFalse(st["logs"][0]["ok"])
 
+    def test_success_callback_runs_outside_engine_lock_and_once(self):
+        entered = threading.Event()
+        release = threading.Event()
+        calls = []
+
+        def on_success(tid):
+            calls.append(tid)
+            entered.set()
+            release.wait(3)
+
+        def send(tid, ignore):
+            return {"success": True, "message": "选课成功"}
+
+        eng = GrabEngine(on_success=on_success)
+        status_thread = None
+        try:
+            eng.start([{"teachId": "x", "courseName": "X"}, {"teachId": "y", "courseName": "Y"}],
+                      send, threads=4, delay_min_ms=0, delay_max_ms=0, stop_on_all_success=True)
+            self.assertTrue(entered.wait(2))
+            seen = {}
+            status_thread = threading.Thread(target=lambda: seen.update(eng.status()), daemon=True)
+            status_thread.start()
+            status_thread.join(0.5)
+            self.assertFalse(status_thread.is_alive(), "on_success 持有引擎锁，status() 被卡住")
+            release.set()
+            for _ in range(300):
+                if not eng.running:
+                    break
+                time.sleep(0.01)
+            self.assertFalse(eng.running)
+            self.assertEqual(sorted(calls), ["x", "y"])
+        finally:
+            release.set()
+            if status_thread is not None:
+                status_thread.join(1)
+
 
 class OfflineScheduleTest(unittest.TestCase):
     def test_student_schedule_normalizes_times(self):
@@ -430,6 +467,57 @@ class WatchAutoGrabTest(unittest.TestCase):
             app.WATCH_STATE.update(old_ws)
             app.WATCH_PREV.clear()
             app.WATCH_PREV.update(old_watch_prev)
+
+
+class ConcurrencyTest(unittest.TestCase):
+    def test_state_payload_reads_grab_status_before_holding_lock(self):
+        import app
+
+        seen = []
+
+        class ProbeGrab:
+            running = False
+
+            def status(self):
+                seen.append(app.LOCK._is_owned())
+                return {"records": [], "running": False, "stats": {}, "logs": []}
+
+        old_grab, old_watch, old_live = app.GRAB, app._maybe_watch_check, app._maybe_live_sync
+        app.GRAB = ProbeGrab()
+        app._maybe_watch_check = lambda: None
+        app._maybe_live_sync = lambda login: None
+        try:
+            res = app.state_payload()
+            self.assertEqual(seen, [False])
+            self.assertIn("grab", res)
+        finally:
+            app.GRAB, app._maybe_watch_check, app._maybe_live_sync = old_grab, old_watch, old_live
+
+    def test_json_dump_parallel_writes(self):
+        import json
+        import tempfile
+        from core import json_dump
+
+        errors = []
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "state.json")
+
+            def writer(i):
+                try:
+                    for j in range(30):
+                        json_dump(path, {"writer": i, "n": j})
+                except Exception as exc:  # noqa: BLE001
+                    errors.append(repr(exc))
+
+            threads = [threading.Thread(target=writer, args=(i,)) for i in range(8)]
+            for th in threads:
+                th.start()
+            for th in threads:
+                th.join()
+            self.assertEqual(errors, [])
+            with open(path, encoding="utf-8") as f:
+                self.assertIn("writer", json.load(f))
+            self.assertEqual(os.listdir(td), ["state.json"])
 
 
 if __name__ == "__main__":
