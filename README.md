@@ -24,7 +24,7 @@
 
 ### 下载 Release（推荐）
 
-1. 打开 [最新 Release](https://github.com/bzmdqz/auto-check-class-swjtu/releases/latest)，下载 `AutoClassQt-win64-v1.3.zip` 并解压到可写目录。
+1. 打开 [最新 Release](https://github.com/bzmdqz/auto-check-class-swjtu/releases/latest)，下载 `AutoClassQt-win64-v1.4.zip` 并解压到可写目录。
 2. 确认电脑上装有 **Python 3.10+**，并且 `python` 能在终端中直接运行。Qt 界面负责显示，后端仍由系统 Python 启动。
 3. 双击 `AutoClassQt.exe`。首次启动会把内置后端释放到当前用户的 `%LOCALAPPDATA%\auto_class\AutoClassQt\backend`。
 4. 打开「07 设置」登录：可以用账号 + 密码 + 图形验证码获取 `ytoken`，也可以粘贴浏览器 Cookie。
