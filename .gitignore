@@ -21,7 +21,10 @@ HANDOFF.md
 memory.md
 使用说明.txt
 _web/
-docs/
+docs/*
+!docs/manual/
+!docs/manual/images/
+!docs/manual/images/*.png
 .vscode/
 .idea/
 *.user

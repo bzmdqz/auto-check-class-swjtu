@@ -20,6 +20,7 @@
     <span class="chip chip-ghost">本地运行 · 127.0.0.1</span>
     <span class="chip" id="chipTerm">—</span>
     <span class="chip chip-warn" id="chipLogin">未验证</span>
+    <button class="tour-open" id="tourOpenBtn" type="button" title="重新查看新手向导">新手向导</button>
   </div>
 </header>
 
@@ -351,6 +352,34 @@
     </div>
   </section>
 </main>
+
+<div class="tour-mask" id="tourMask" hidden>
+  <div class="tour-card" role="dialog" aria-modal="true" aria-labelledby="tourTitle">
+    <div class="tour-head">
+      <div>
+        <div class="eyebrow">FIRST LAUNCH · 新手向导</div>
+        <h3 id="tourTitle">01 总览</h3>
+        <p class="tour-sub" id="tourSubtitle"></p>
+      </div>
+      <button class="tour-close" id="tourClose" type="button" aria-label="关闭向导">×</button>
+    </div>
+    <div class="tour-body">
+      <div class="tour-steps" id="tourStepList" aria-label="向导步骤"></div>
+      <div class="tour-main">
+        <ul class="tour-bullets" id="tourBullets"></ul>
+        <div class="tour-action"><b>推荐操作</b><span id="tourAction"></span></div>
+      </div>
+    </div>
+    <div class="tour-foot">
+      <span class="muted small" id="tourProgress">1 / 7</span>
+      <div class="tour-actions">
+        <button class="btn btn-light btn-sm" id="tourSkip" type="button">跳过</button>
+        <button class="btn btn-light btn-sm" id="tourPrev" type="button">上一步</button>
+        <button class="btn btn-primary btn-sm" id="tourNext" type="button">下一步</button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <div id="toast" class="toast"></div>
 <script src="/app.js"></script>

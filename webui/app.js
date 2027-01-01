@@ -25,8 +25,90 @@ let cookieDirty = false;
 let catItems = [];
 let catSeq = 0;
 let filterSeq = 0;
+let tourIndex = 0;
+let tourShown = false;
 const PLAN_PAGE_SIZE = 20;
 const FILTER_PAGE_SIZE = 50;
+const TOUR_KEY = 'swjtu_auto_class_tour_v1';
+const TOUR_STEPS = [
+  {
+    tab: 'overview', label: '总览', title: '01 总览 · 先看全局',
+    subtitle: '这里汇总全校教学班、可选课程和你的已报课程。登录后会自动生成「我的课表」，并显示当前身份与选课阶段。',
+    bullets: [
+      '看四张统计卡片：全校教学班、智能筛选可选、已申请、已选上',
+      '在「当前身份」「选课窗口」确认登录状态和选课阶段',
+      '在「我的课表」按周查看已报课程',
+      '用「拉取全校课表」「刷新名额」更新数据，刷新名额约需 30 秒'
+    ],
+    action: '点「验证登录态」检查登录；尚未登录时，按提示到「07 设置」完成登录，再回来点「刷新名额」。'
+  },
+  {
+    tab: 'catalog', label: '全校课表', title: '02 全校课表 · 查课和老师',
+    subtitle: '浏览当前学期的全部教学班，支持按课程名、教师、课号或教学班搜索。内置离线快照，首次打开就能查；登录后可拉取最新课表。',
+    bullets: [
+      '搜索课程名、教师、课号或教学班，按课程类型、校区过滤',
+      '查看课程代码、学分、时间地点和剩余 / 总容量',
+      '教师列显示「活水」评分，点「刷新活水评分」可更新',
+      '每行可直接点「＋ 加入队列」或「关注余量」'
+    ],
+    action: '在搜索框输入课程名或课程代码，点「搜索」；想拿最新全校数据时点「重新拉取全校课表」。'
+  },
+  {
+    tab: 'filter', label: '智能筛选', title: '03 智能筛选 · 挑出不冲突的课',
+    subtitle: '结合你的已选课表，按条件筛出还能选的教学班。默认只看「智能可选」：没有时间冲突、没有同代码已申请 / 已选，且有余量。',
+    bullets: [
+      '按课程名 / 代码、老师、课程类型、学院、星期和名额筛选',
+      '勾选「专业当学期必修课（优选班）」只看培养方案内的课',
+      '用「可选 + 冲突（可强选）」查看冲突课，用「已满」「全部课程」扩大范围',
+      '勾选要修的教学班，顶部会显示「已勾选 N 门」'
+    ],
+    action: '选好筛选条件后点「筛选」，勾选目标教学班，再点「去智能排课 →」。'
+  },
+  {
+    tab: 'plan', label: '智能排课', title: '04 智能排课 · 组合不冲突的方案',
+    subtitle: '只从你在「智能筛选」勾选的教学班里排课，同一课程代码的多个教学班每套方案只选一个。方案只表示时间不冲突、名额未满，最终以学校系统结果为准。',
+    bullets: [
+      '查看「① 已勾选的教学班」，可点「← 去智能筛选勾选」调整',
+      '点「开始智能排课 →」生成方案，每页 20 套，可翻页查看',
+      '用「预览此方案」或「← 上一个方案 / 下一个方案 →」对照课表：实线是已选，虚线是方案',
+      '选好方案后点「可抢教学班加入队列」；「清空已选」只清勾选和方案，不影响已提交申请和队列'
+    ],
+    action: '点「开始智能排课 →」，翻看几套方案后，在目标方案上点「可抢教学班加入队列」。'
+  },
+  {
+    tab: 'queue', label: '抢课队列', title: '05 抢课队列 · 设参数并发请求',
+    subtitle: '对队列里启用的教学班发送多线程选课请求。请求返回成功后会重新核对课表，确认选中才标记为「已成功」；是否选上以学校系统为准。',
+    bullets: [
+      '调整线程数（1–64）、延迟最小 / 最大（ms）、持续秒数（0 表示不限）',
+      '按需勾选「忽略时间冲突」「全部成功即停」「抢课前自动取消旧申请」',
+      '每门课可单独勾选「参与」，也可点「移除」移出队列，移除不等于取消申请',
+      '在「抢课日志」查看每次请求的结果'
+    ],
+    action: '确认队列和参数后点「▶ 开始抢课」；需要提前结束点「■ 停止」，已提交的申请不会自动撤销。'
+  },
+  {
+    tab: 'watch', label: '余量报警', title: '06 余量报警 · 盯退课名额',
+    subtitle: '关注想蹲的教学班。登录后后台每 5 秒检查一次，出现退课名额会生成提醒；有余量时会按抢课队列规则尝试自动选上，同课程代码的旧课会先退掉。',
+    bullets: [
+      '输入教学班 ID 或课程名，点「添加关注」',
+      '在「正在关注」查看余量和申请 / 已选人数，可点「取消关注」',
+      '点「开启浏览器通知」接收退课提醒，也可点「立即检查」马上查一次',
+      '提醒显示在「退课提醒」，点「全部已读」清除未读数'
+    ],
+    action: '先在「02 全校课表」或「03 智能筛选」的课程行点「关注余量」，回到本页点「开启浏览器通知」，需要时点「立即检查」。'
+  },
+  {
+    tab: 'settings', label: '设置', title: '07 设置 · 登录并保存偏好',
+    subtitle: '用学号、密码和验证码换取登录凭据，或直接粘贴浏览器里的 Cookie。登录凭据只保存在本机，不会上传到第三方。',
+    bullets: [
+      '在「账号密码登录」点「获取验证码」，填好验证码后点「登录」',
+      '也可粘贴 Cookie，点「保存 Cookie 并验证登录」',
+      '在「抢课 / 队列默认参数」调整线程、延迟等，点「保存设置」',
+      '在「数据快照」查看课表、名额和活水评分的更新时间'
+    ],
+    action: '首次使用点「获取验证码」，输入图中字符后点「登录」；登录成功后回「01 总览」查看「我的课表」。'
+  }
+];
 
 const $ = (id) => document.getElementById(id);
 const esc = (v) => (v === null || v === undefined ? '' : String(v)).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -73,6 +155,7 @@ async function refreshState() {
     S = await getJSON('/api/state');
     syncPickedToPlan();
     renderState();
+    maybeShowTour();
   } catch (e) {
     console.error(e);
   }
@@ -853,6 +936,48 @@ async function doPasswordLogin() {
   }
 }
 
+/* ------------------------- first-run guide ------------------------- */
+
+function renderTour() {
+  const step = TOUR_STEPS[tourIndex];
+  $('tourTitle').textContent = step.title;
+  $('tourSubtitle').textContent = step.subtitle;
+  $('tourBullets').innerHTML = step.bullets.map(x => '<li>' + esc(x) + '</li>').join('');
+  $('tourAction').textContent = step.action;
+  $('tourProgress').textContent = (tourIndex + 1) + ' / ' + TOUR_STEPS.length;
+  $('tourStepList').innerHTML = TOUR_STEPS.map((s, i) =>
+    '<button type="button" class="tour-step' + (i === tourIndex ? ' on' : '') + (i < tourIndex ? ' done' : '') + '" data-tour-step="' + i + '"><b>' + String(i + 1).padStart(2, '0') + '</b><span>' + esc(s.label) + '</span></button>').join('');
+  $('tourPrev').disabled = tourIndex === 0;
+  $('tourNext').textContent = tourIndex === TOUR_STEPS.length - 1 ? '完成并开始使用' : '下一步';
+}
+
+function openTour(index = 0) {
+  tourIndex = Math.max(0, Math.min(TOUR_STEPS.length - 1, index));
+  renderTour();
+  $('tourMask').hidden = false;
+  document.body.classList.add('tour-lock');
+  $('tourNext').focus();
+}
+
+function closeTour() {
+  $('tourMask').hidden = true;
+  document.body.classList.remove('tour-lock');
+  try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* ignore */ }
+  if (S && !S.tourSeen) {
+    S.tourSeen = true;
+    postJSON('/api/tour_seen', {}).catch(() => {});
+  }
+}
+
+function maybeShowTour() {
+  if (!S || S.tourSeen || tourShown) return;
+  tourShown = true;
+  try {
+    if (localStorage.getItem(TOUR_KEY) === '1') return;
+  } catch (e) { /* ignore */ }
+  openTour(0);
+}
+
 async function addWatchQuery(q) {
   q = (q || $('watchQuery').value || '').trim();
   if (!q) { toast('请输入教学班 ID 或课程名', true); return; }
@@ -930,6 +1055,25 @@ function init() {
   $('watchNotifBtn').addEventListener('click', requestWatchNotify);
   $('alertsReadBtn').addEventListener('click', async () => {
     try { await postJSON('/api/alerts_read', {}); await refreshState(); } catch (e) { toast(e.message, true); }
+  });
+  $('tourOpenBtn').addEventListener('click', () => openTour(0));
+  $('tourClose').addEventListener('click', closeTour);
+  $('tourSkip').addEventListener('click', closeTour);
+  $('tourPrev').addEventListener('click', () => { if (tourIndex > 0) { tourIndex--; renderTour(); } });
+  $('tourNext').addEventListener('click', () => {
+    if (tourIndex < TOUR_STEPS.length - 1) { tourIndex++; renderTour(); }
+    else closeTour();
+  });
+  $('tourStepList').addEventListener('click', e => {
+    const step = e.target.closest('[data-tour-step]');
+    if (step) { tourIndex = +step.dataset.tourStep; renderTour(); }
+  });
+  $('tourMask').addEventListener('click', e => { if (e.target === $('tourMask')) closeTour(); });
+  document.addEventListener('keydown', e => {
+    if ($('tourMask').hidden) return;
+    if (e.key === 'Escape') { closeTour(); return; }
+    if (e.key === 'ArrowRight' && tourIndex < TOUR_STEPS.length - 1) { tourIndex++; renderTour(); }
+    if (e.key === 'ArrowLeft' && tourIndex > 0) { tourIndex--; renderTour(); }
   });
 
   document.body.addEventListener('click', e => {

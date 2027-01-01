@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>交大抢课台 · 图文使用说明书</title>
+<style>
+  :root {
+    --navy: #0e1a2f;
+    --navy-2: #172844;
+    --ink: #172033;
+    --muted: #67748b;
+    --paper: #f4f7fb;
+    --card: #ffffff;
+    --line: #dde5f0;
+    --red: #a51c30;
+    --red-soft: #fff2f4;
+    --gold: #c59a4a;
+    --radius: 18px;
+    --shadow: 0 12px 36px rgba(16, 30, 54, .08);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    color: var(--ink);
+    background: var(--paper);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    line-height: 1.75;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--red); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .top {
+    background:
+      radial-gradient(1100px 320px at 88% -20%, rgba(197, 154, 74, .25), transparent 70%),
+      linear-gradient(135deg, #0b1527, #14253f 55%, #1b2940);
+    color: #fff;
+    padding: 38px 32px 42px;
+    border-bottom: 3px solid var(--gold);
+  }
+  .top-inner { max-width: 1180px; margin: 0 auto; display: flex; gap: 20px; align-items: flex-start; }
+  .mark {
+    width: 54px; height: 54px; border-radius: 14px; flex: 0 0 auto;
+    display: grid; place-items: center; background: var(--red);
+    font-size: 28px; font-weight: 800; color: #fff;
+  }
+  .eyebrow { margin: 0 0 6px; color: #d7c08e; letter-spacing: .12em; font-size: 12px; font-weight: 700; }
+  h1 { margin: 0; font-size: clamp(28px, 4vw, 42px); letter-spacing: -.02em; line-height: 1.25; }
+  .top p { margin: 10px 0 0; color: #c9d5e7; max-width: 760px; }
+  .top-links { margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .top-links a {
+    color: #fff; border: 1px solid rgba(255, 255, 255, .26); border-radius: 999px;
+    padding: 6px 14px; font-size: 13px; background: rgba(255, 255, 255, .06);
+  }
+  .top-links a:hover { background: rgba(255, 255, 255, .14); text-decoration: none; }
+  .layout { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 28px; padding: 28px 24px 70px; }
+  nav.toc {
+    align-self: start; position: sticky; top: 18px; background: var(--card); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 18px 14px; box-shadow: var(--shadow);
+  }
+  nav.toc strong { display: block; font-size: 12px; color: var(--muted); letter-spacing: .1em; margin: 0 8px 8px; }
+  nav.toc a { display: block; color: #334057; padding: 7px 10px; border-radius: 9px; font-size: 14px; }
+  nav.toc a:hover { background: var(--red-soft); color: var(--red); text-decoration: none; }
+  main { min-width: 0; }
+  .hero {
+    background: linear-gradient(135deg, #0d1a30, #1a2c48 62%, #25334a); color: #fff;
+    border-radius: 22px; padding: 30px 32px; margin-bottom: 24px; box-shadow: var(--shadow);
+    position: relative; overflow: hidden;
+  }
+  .hero::after {
+    content: "01  →  02  →  03  →  04  →  05  →  06";
+    position: absolute; right: 24px; bottom: 16px; color: rgba(255, 255, 255, .12);
+    font-size: 20px; font-weight: 800; letter-spacing: .12em; white-space: nowrap;
+  }
+  .hero h2 { margin: 0 0 8px; font-size: 26px; }
+  .hero p { margin: 0; color: #cad5e7; max-width: 700px; }
+  .steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 20px; position: relative; z-index: 1; }
+  .steps span { background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .14); border-radius: 12px; padding: 10px 12px; font-size: 13px; }
+  .steps b { display: block; color: #e4c98f; font-size: 11px; letter-spacing: .08em; }
+  section.card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 26px 30px; margin-bottom: 22px; box-shadow: var(--shadow);
+  }
+  section.card > h2 { margin: 0 0 4px; font-size: 24px; letter-spacing: -.01em; }
+  .kicker { margin: 0 0 14px; color: var(--red); font-size: 12px; font-weight: 800; letter-spacing: .12em; }
+  h3 { margin: 22px 0 8px; font-size: 17px; }
+  p { margin: 8px 0; }
+  ul { margin: 10px 0 14px; padding-left: 22px; }
+  li { margin: 6px 0; }
+  code { background: #eef2f8; border-radius: 6px; padding: 2px 6px; font-size: .92em; color: #34445f; }
+  .lead { color: #4e5e77; font-size: 16px; }
+  .note { background: #f8fafc; border-left: 4px solid var(--gold); border-radius: 0 10px 10px 0; padding: 11px 14px; color: #4a5870; margin: 14px 0; }
+  .tip { background: var(--red-soft); border-left: 4px solid var(--red); border-radius: 0 10px 10px 0; padding: 11px 14px; color: #6d2431; margin: 14px 0; }
+  figure { margin: 18px 0 6px; }
+  figure img { display: block; width: 100%; height: auto; border: 1px solid #d5dfeb; border-radius: 14px; box-shadow: 0 6px 20px rgba(18, 32, 54, .08); background: #fff; }
+  figcaption { color: var(--muted); font-size: 13px; margin-top: 8px; text-align: center; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 14px 0; }
+  .mini { background: #f8fafc; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .mini h4 { margin: 0 0 4px; font-size: 14px; color: var(--red); }
+  .mini p { margin: 0; font-size: 14px; color: #4f5e75; }
+  .tag { display: inline-block; background: #edf2f8; color: #40516d; border-radius: 999px; padding: 2px 9px; font-size: 12px; margin-right: 4px; }
+  details { border-top: 1px solid var(--line); padding: 12px 0; }
+  details:first-of-type { border-top: 0; }
+  summary { cursor: pointer; font-weight: 700; color: #23324a; }
+  details p { color: #53627a; margin: 8px 0 0; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0 4px; font-size: 14px; }
+  th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 9px 8px; vertical-align: top; }
+  th { color: #5d6c84; font-size: 12px; letter-spacing: .06em; background: #f8fafc; }
+  .back { display: inline-block; margin-top: 16px; font-size: 13px; color: var(--muted); }
+  footer { color: #7e8ca3; font-size: 12px; text-align: center; padding: 20px 10px 0; }
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; padding: 18px 14px 50px; }
+    nav.toc { position: static; display: flex; flex-wrap: wrap; gap: 4px; }
+    nav.toc strong { width: 100%; }
+    nav.toc a { padding: 5px 9px; }
+    .steps { grid-template-columns: 1fr 1fr; }
+    .grid-2 { grid-template-columns: 1fr; }
+    section.card { padding: 20px 18px; }
+    .hero { padding: 24px 20px; }
+    .hero::after { display: none; }
+    .top { padding: 28px 20px 32px; }
+  }
+  @media print {
+    body { background: #fff; }
+    .top { background: #fff; color: #111; border-bottom: 2px solid #a51c30; }
+    .top p, .top-links, nav.toc, .back { display: none; }
+    .top-inner { display: block; }
+    .layout { display: block; padding: 0; max-width: none; }
+    section.card { box-shadow: none; border: 0; padding: 16px 0; break-inside: avoid; }
+    figure img { box-shadow: none; }
+  }
+</style>
+</head>
+<body>
+<header class="top" id="top">
+  <div class="top-inner">
+    <div class="mark">交</div>
+    <div>
+      <p class="eyebrow">SWJTU · AUTO CLASS · 图文使用说明书</p>
+      <h1>交大抢课台 · 新手到上手</h1>
+      <p>把想上的课，排进这张课表。本手册用本地实际运行截图，带你走完登录、查课、筛选、排课、抢课和余量报警。</p>
+      <div class="top-links">
+        <a href="README.md">返回 README</a>
+        <a href="https://github.com/bzmdqz/auto-check-class-swjtu/releases/latest">下载最新 Release</a>
+        <a href="#quick-start">30 秒上手</a>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc" aria-label="目录">
+    <strong>目录</strong>
+    <a href="#quick-start">00 · 30 秒上手</a>
+    <a href="#tour">01 · 新手向导</a>
+    <a href="#overview">02 · 总览</a>
+    <a href="#catalog">03 · 全校课表</a>
+    <a href="#filter">04 · 智能筛选</a>
+    <a href="#plan">05 · 智能排课</a>
+    <a href="#queue">06 · 抢课队列</a>
+    <a href="#watch">07 · 余量报警</a>
+    <a href="#settings">08 · 设置</a>
+    <a href="#faq">09 · 常见问题</a>
+    <a href="#privacy">10 · 数据与隐私</a>
+  </nav>
+
+  <main>
+    <section class="hero">
+      <h2>第一次打开，先看这张地图</h2>
+      <p>登录 → 看已报课和全校课表 → 刷新名额 → 智能筛选勾课 → 智能排课 → 加入抢课队列。余量报警可以随时开启。</p>
+      <div class="steps">
+        <span><b>01</b>总览</span>
+        <span><b>02</b>全校课表</span>
+        <span><b>03</b>智能筛选</span>
+        <span><b>04</b>智能排课</span>
+        <span><b>05</b>抢课队列</span>
+      </div>
+    </section>
+
+    <section class="card" id="quick-start">
+      <p class="kicker">QUICK START</p>
+      <h2>00 · 30 秒上手</h2>
+      <p class="lead">第一次使用按这个顺序走。程序预置了 2026-2027 第 2 学期的全校离线课表（4704 个教学班、1986 个课程代码），不登录也可以先浏览、筛选和排课；登录后会按当前用户自动拉取已报课程。</p>
+      <div class="grid-2">
+        <div class="mini"><h4>① 登录</h4><p>到「07 设置」：学号 + 密码 + 图形验证码，或粘贴浏览器里的 <code>ytoken</code> Cookie。登录后凭据自动回填。</p></div>
+        <div class="mini"><h4>② 看课</h4><p>「01 总览」看已报课程和我的课表；「02 全校课表」按课程名、教师、课程代码或教学班搜索，教师列显示活水评分。</p></div>
+        <div class="mini"><h4>③ 筛选</h4><p>「03 智能筛选」按课程名 / 代码、教师、类型、学院、星期、名额筛选。默认只看不冲突、有余量、未报的教学班。</p></div>
+        <div class="mini"><h4>④ 排课</h4><p>「04 智能排课」只从已勾选的教学班里组合。同一课程代码每套方案只选一个，支持翻页和预览。</p></div>
+        <div class="mini"><h4>⑤ 抢课</h4><p>「05 抢课队列」设线程数（1–64）和延迟范围，点「▶ 开始抢课」。成功后程序会重新拉课表确认是否选上。</p></div>
+        <div class="mini"><h4>⑥ 蹲余量</h4><p>「06 余量报警」关注想蹲的教学班。登录后每 5 秒检查一次，有人退课会提醒；也可自动按抢课规则选上。</p></div>
+      </div>
+      <div class="note">桌面版与网页版共用同一套后端逻辑。本手册截图来自网页版本地运行界面；桌面版按钮文字略有差异，例如「登录并获取 ytoken」「开始智能排课」「保存参数」等，页面结构一致。</div>
+    </section>
+
+    <section class="card" id="tour">
+      <p class="kicker">FIRST OPEN</p>
+      <h2>01 · 新手向导</h2>
+      <p>第一次打开程序（还没有使用过向导）时，会自动弹出 7 步新手向导。每一步都有标题、用途说明、操作清单和推荐操作。可以点左侧步骤直接跳转，也可以点「下一步」逐页看。</p>
+      <ul>
+        <li>用「上一步 / 下一步」浏览；最后一页按钮会变成「完成并开始使用」。</li>
+        <li>点「跳过」、右上角「关闭」或按 <code>Esc</code> 都可以退出向导。</li>
+        <li>看过后会记住状态，下次打开不再自动弹出；想重看，点页面右上角「新手向导」。</li>
+        <li>浏览器版会同时用浏览器本地存储做兜底；Qt 桌面版把状态保存在本地后端。</li>
+      </ul>
+      <figure>
+        <img src="docs/manual/images/00-tour.png" alt="新手向导弹窗：左侧 7 个板块，右侧步骤说明和操作建议">
+        <figcaption>首次打开自动弹出的新手向导（本地 1440×1000 截图）</figcaption>
+      </figure>
+      <div class="tip">想快速跳过文字？记住这条路线：<b>07 设置登录 → 01 总览看课表 → 03 筛选 → 04 排课 → 05 抢课</b>；蹲名额去 <b>06</b>。</div>
+      <a class="back" href="#top">↑ 回到顶部</a>
+    </section>
+
+    <section class="card" id="overview">
+      <p class="kicker">TAB 01</p>
+      <h2>02 · 总览</h2>
+      <p>总览是全局仪表盘：四张统计卡片、当前身份、选课窗口和「我的课表」。登录后，程序按当前登录用户自动查询已报课程，不需要再手动输入姓名。</p>
+      <ul>
+        <li><b>四张统计卡片：</b>全校教学班、智能筛选可选、已申请、已选上。</li>
+        <li><b>当前身份：</b>姓名、学号、学院、专业、班级、已申请学分 / 上限。</li>
+        <li><b>选课窗口：</b>当前学期、选课模式、选课开始 / 结束时间、当前阶段。</li>
+        <li><b>我的课表：</b>按周一到周日画出的已报课程；同一格多门课会堆叠显示。</li>
+        <li>常用按钮：验证登录态、拉取全校课表、刷新名额（约 30 秒）、刷新智能筛选。</li>
+      </ul>
+      <figure>
+        <img src="docs/manual/images/01-overview.png" alt="01 总览页面：统计卡片、当前身份、选课窗口和我的课表">
+        <figcaption>总览页：登录后的统计卡片、当前身份与「我的课表」</figcaption>
+      </figure>
+      <a class="back" href="#top">↑ 回到顶部</a>
+    </section>
+
+    <section class="card" id="catalog">
+      <p class="kicker">TAB 02</p>
+      <h2>03 · 全校课表</h2>
+      <p>浏览当前学期的全部教学班。首次打开有离线快照，可以直接搜索；登录后可以重新拉取最新课表，选课窗口开放时后台也会热读取。</p>
+      <ul>
+        <li>搜索框支持课程名、教师、课程代码（课号）和教学班；可按课程类型、校区过滤。</li>
+        <li>每行显示：课程代码、课程名、教学班、教师、活水评分、学分、类型、时间地点、剩余 / 总容量。</li>
+        <li>「刷新活水评分」从公开接口更新教师评价；「重新拉取全校课表」获取最新教学班数据。</li>
+        <li>行内操作：<span class="tag">＋ 加入队列</span><span class="tag">＋ 换班队列</span><span class="tag">关注余量</span></li>
+      </ul>
+      <figure>
+        <img src="docs/manual/images/02-catalog.png" alt="02 全校课表页面：搜索过滤栏、课程代码列、活水评分和分页">
+        <figcaption>全校课表：搜索、过滤、课程代码与教师活水评分</figcaption>
+      </figure>
+      <div class="note">课程代码是学校教务里的「课程代码」字段；「选课编号」对应教学班的 <code>teachId</code>。两个字段在页面里都有显示，抢课队列发送请求时使用教学班 ID。</div>
+      <a class="back" href="#top">↑ 回到顶部</a>
+    </section>
+
+    <section class="card" id="filter">
+      <p class="kicker">TAB 03</p>
+      <h2>04 · 智能筛选</h2>
+      <p>结合你的已选课表，按条件筛出还能选的教学班。默认「智能可选」会排除时间冲突、已满、同代码已申请 / 已选以及已申请 / 已选的课程。</p>
+      <ul>
+        <li>筛选条件：课程名 / 代码、教师、课程类型、校区、学院、星期、节次、余量。</li>
+        <li>勾选「专业当学期必修课（优选班）」只看培养方案内的课。</li>
+        <li>「名额」下拉可切换：智能可选、未满、已满、与课表冲突、可选 + 冲突（可强选）、已申请 / 已选、全部课程。</li>
+        <li>状态标签会提示：可选、已满、时间冲突、已申请 / 已选、同代码已选。</li>
+        <li>每页显示 50 条，翻页后勾选状态保留；勾选后点「去智能排课 →」。</li>
+      </ul>
+      <figure>
+        <img src="docs/manual/images/03-filter.png" alt="03 智能筛选页面：统计卡片、筛选条件、占用课表和结果列表">
+        <figcaption>智能筛选：先选条件，再勾目标教学班</figcaption>
+      </figure>
+      <a class="back" href="#top">↑ 回到顶部</a>
+    </section>
+
+    <section class="card" id="plan">
+      <p class="kicker">TAB 04</p>
+      <h2>05 · 智能排课</h2>
+      <p>排课只使用你在「智能筛选」里勾选的教学班。同一个课程代码有多个老师 / 多个教学班时，每套方案只会选其中一个；所有方案都满足时间不冲突和名额未满。默认会勾选当前已选上的教学班。</p>
+      <ul>
+        <li>顶部「① 已勾选的教学班」可查看和调整候选范围；可点「← 去智能筛选勾选」。</li>
+        <li>点「开始智能排课 →」生成方案，每页 20 套，可翻页。</li>
+        <li>用「预览此方案」或「← 上一个方案 / 下一个方案 →」对照课表：实线是已选，虚线是方案。</li>
+        <li>选好方案后点「可抢教学班加入队列」。</li>
+        <li>「清空已选」只清勾选和方案，不影响已提交申请和抢课队列。</li>
+      </ul>
+      <figure>
+        <img src="docs/manual/images/04-plan.png" alt="04 智能排课页面：已勾选教学班、实时课表和排课方案卡片">
+        <figcaption>智能排课：默认勾选当前已选上的教学班，组合不冲突方案</figcaption>
+      </figure>
+      <div class="note">方案只代表时间不冲突、名额未满，最终以学校系统返回的结果为准。若排不出方案，先检查是否勾选了太多同代码教学班、是否与已选课冲突，或名额筛选是否过窄。</div>
+      <a class="back" href="#top">↑ 回到顶部</a>
+    </section>
+
+    <section class="card" id="queue">
+      <p class="kicker">TAB 05</p>
+      <h2>06 · 抢课队列</h2>
+      <p>对队列里启用的教学班发送多线程选课请求。请求返回成功后会重新拉课表核对，确认选中才标记「已成功」；重复选课、已满、未到时间等失败会如实显示。</p>
+      <ul>
+        <li>参数：线程数（1–64）、延迟最小 / 最大（ms）、持续秒数（0 表示不限）。</li>
+        <li>开关：忽略时间冲突、全部成功即停、抢课前自动取消旧申请。</li>
+        <li>每门课可单独勾选「参与」，也可以点「移除」移出队列；移除不等于取消申请。</li>
+        <li>「抢课日志」会记录每次请求的线程、教学班、结果和耗时。</li>
+        <li>按钮：「▶ 开始抢课」「■ 停止」「清空队列」。</li>
+      </ul>
+      <figure>
+        <img src="docs/manual/images/05-queue.png" alt="05 抢课队列页面：运行状态、参数、待抢队列和抢课日志">
+        <figcaption>抢课队列：设置线程与延迟，查看每次请求日志</figcaption>
+      </figure>
+      <div class="tip"><b>自动取消旧申请：</b>待抢教学班与当前已申请或已选中的旧教学班同属一个课程代码时，程序会先取消旧教学班，再抢新教学班。旧课名额不保留，存在两边落空的风险，请确认后再开启。</div>
+      <a class="back" href="#top">↑ 回到顶部</a>
+    </section>
+
+    <section class="card" id="watch">
+      <p class="kicker">TAB 06</p>
+      <h2>07 · 余量报警</h2>
+      <p>关注想蹲的教学班。登录后后台每 5 秒检查一次，出现退课名额会生成提醒；有余量时会按抢课队列规则尝试自动选上，同课程代码的旧课会先退掉。</p>
+      <ul>
+        <li>添加关注：在「02 全校课表」或「03 智能筛选」行内点「关注余量」，或在本页输入教学班 ID / 课程名后点「添加关注」。</li>
+        <li>「正在关注」显示教师、时间地点、余量、申请 / 已选人数，可点「取消关注」。</li>
+        <li>点「开启浏览器通知」接收提醒，也可点「立即检查」马上查一次。</li>
+        <li>提醒显示在「退课提醒」，点「全部已读」清除未读数。</li>
+      </ul>
+      <figure>
+        <img src="docs/manual/images/06-watch.png" alt="06 余量报警页面：添加关注、正在关注列表和退课提醒">
+        <figcaption>余量报警：盯退课名额，可自动按规则选上</figcaption>
+      </figure>
+      <a class="back" href="#top">↑ 回到顶部</a>
+    </section>
+
+    <section class="card" id="settings">
+      <p class="kicker">TAB 07</p>
+      <h2>08 · 设置</h2>
+      <p>用学号、密码和图形验证码换取登录凭据，或直接粘贴浏览器里的 Cookie。登录凭据只保存在本机，不会上传到第三方。</p>
+      <ul>
+        <li><b>账号密码登录：</b>输入学号、密码 → 点「获取验证码」→ 填验证码 → 点「登录」。登录成功后会自动回填 Cookie 输入框并验证身份。</li>
+        <li><b>Cookie 登录：</b>粘贴 <code>ytoken=...; sidebarStatus=0</code>，点「保存 Cookie 并验证登录」。</li>
+        <li><b>抢课 / 队列默认参数：</b>调整线程数、延迟、持续秒数、自动取消旧课、忽略时间冲突等，点「保存设置」。</li>
+        <li><b>数据快照：</b>查看课表、名额、活水评分的更新时间。</li>
+      </ul>
+      <figure>
+        <img src="docs/manual/images/07-settings.png" alt="07 设置页面：账号密码登录、Cookie 登录和抢课默认参数">
+        <figcaption>设置：账号密码登录、Cookie 和默认参数</figcaption>
+      </figure>
+      <a class="back" href="#top">↑ 回到顶部</a>
+    </section>
+
+    <section class="card" id="faq">
+      <p class="kicker">FAQ</p>
+      <h2>09 · 常见问题</h2>
+      <details open><summary>登录失败、验证码错误或过期怎么办？</summary><p>验证码有效期很短，重新点「获取验证码」换一张再填。确认学号、密码没有多余空格。用 Cookie 登录时，确认复制的是最新的 <code>ytoken</code>，格式为 <code>ytoken=...; sidebarStatus=0</code>。</p></details>
+      <details><summary>名额全是「未公布」或「已满」筛选为空？</summary><p>刚登录或刚开放选课时，名额可能还没拉取。到「01 总览」点「刷新名额」，等约 30 秒；或者到「02 全校课表」确认容量列已更新。名额为 0 或未公布时，智能可选不会显示该教学班。</p></details>
+      <details><summary>智能筛选找不到某门课？</summary><p>先确认课程名 / 代码或教师搜索词；把「名额」切换到「全部课程」；检查是否勾选了「专业当学期必修课（优选班）」；也可以到「02 全校课表」直接搜索。</p></details>
+      <details><summary>智能排课没有方案？</summary><p>检查「① 已勾选的教学班」里是否有教学班；确认不是同一课程代码全都冲突，或名额筛选太窄。可以先只勾 2–3 门课试排，再逐步增加。</p></details>
+      <details><summary>开始抢课没反应或一直不成功？</summary><p>查看「抢课日志」里的返回信息：未到选课时间、已满、时间冲突、重复选课都会如实记录。确认线程和延迟参数、选课窗口、队列中的「参与」勾选；必要时先点「停止」再重新开始。</p></details>
+      <details><summary>余量报警没有提醒？</summary><p>确认已经登录、课程仍在「正在关注」列表、浏览器允许通知。可以在「余量报警」点「立即检查」看当前余量；只有余量从 0 变成有余额时才会生成新提醒。</p></details>
+      <details><summary>想换同课程代码的另一个老师？</summary><p>把新教学班加入队列并启用「抢课前自动取消旧申请」。开始抢课时程序会先取消旧教学班，再抢新教学班；成功后重新核对课表。旧课名额不会保留。</p></details>
+      <details><summary>怎么重置到初始空白状态？</summary><p>关闭程序后，删除 <code>runtime\backend\data</code> 下你的个人数据（或整个 <code>data</code> 文件夹）；下次启动会重新释放内置的离线课表和空白状态。源码网页版对应源码目录的 <code>data\</code>。</p></details>
+      <a class="back" href="#top">↑ 回到顶部</a>
+    </section>
+
+    <section class="card" id="privacy">
+      <p class="kicker">DATA &amp; PRIVACY</p>
+      <h2>10 · 数据与隐私</h2>
+      <p>程序只在本机保存运行所需的数据。账号和密码不会写入文件；Cookie / ytoken 只保存在本机 <code>user_state.json</code>。请不要把带有 Cookie、日志或 <code>user_state.json</code> 的截图、文件发给别人。</p>
+      <table>
+        <thead><tr><th>位置</th><th>内容</th><th>是否随仓库发布</th></tr></thead>
+        <tbody>
+          <tr><td><code>data/all_courses_126.json</code>、<code>course_schedule_126.json</code>、<code>huoshui_teachers.json</code></td><td>离线课表、课程安排、活水评分快照</td><td>是（公开数据）</td></tr>
+          <tr><td><code>data/user_state.json</code></td><td>Cookie、已选教学班、队列、关注、向导状态等</td><td>否（本地）</td></tr>
+          <tr><td><code>data/student_126.json</code>、<code>my_courses_126.json</code>、<code>preferred_126.json</code>、<code>capacity_126.json</code>、<code>parameters_126.json</code></td><td>当前用户信息与实时缓存</td><td>否（本地）</td></tr>
+          <tr><td><code>logs/</code></td><td>运行日志</td><td>否（本地）</td></tr>
+        </tbody>
+      </table>
+      <h3>联网范围</h3>
+      <ul>
+        <li>访问西南交通大学选课系统 <code>yhxt.swjtu.edu.cn</code>，用于登录、查课、查名额、选课 / 取消申请。</li>
+        <li>刷新活水评分时访问公开接口 <code>api.huoshui.org</code>。</li>
+        <li>本程序不向其他第三方上传你的账号、密码或 Cookie。</li>
+      </ul>
+      <h3>备份、迁移与重置</h3>
+      <ul>
+        <li>桌面版的数据在解压目录的 <code>runtime\backend\data</code>；网页版的数据在源码目录的 <code>data\</code>。</li>
+        <li>备份时只备份个人数据文件；分享仓库或截图时不要带上它们。</li>
+        <li>关闭程序后删除个人数据文件即可重置；内置的离线快照会在下次启动时重新释放。</li>
+      </ul>
+      <div class="tip">本工具仅供个人学习与效率使用。请遵守学校选课规则；抢课请求存在失败、冲突或旧课被取消后两边落空的风险，请自行确认。</div>
+      <a class="back" href="#top">↑ 回到顶部</a>
+    </section>
+
+    <footer>交大抢课台 · AutoClass SWJTU · 2026-2027 第 2 学期版 · 本地截图使用说明书</footer>
+  </main>
+</div>
+</body>
+</html>

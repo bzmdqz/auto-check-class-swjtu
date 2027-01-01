@@ -31,6 +31,7 @@
 #include <QUrlQuery>
 #include <QUrl>
 #include <QMessageBox>
+#include <QDialog>
 #include <QStatusBar>
 #include <QProcess>
 #include <QStandardPaths>
@@ -206,6 +207,114 @@ static QString timetableHtml(const QJsonArray &solidRows, const QJsonArray &dash
     return out;
 }
 
+static void showGuideDialog(QWidget *parent)
+{
+    const QStringList labels = {
+        QStringLiteral("01 总览"), QStringLiteral("02 全校课表"), QStringLiteral("03 智能筛选"),
+        QStringLiteral("04 智能排课"), QStringLiteral("05 抢课队列"), QStringLiteral("06 余量报警"),
+        QStringLiteral("07 设置")
+    };
+    const QStringList titles = {
+        QStringLiteral("01 总览 · 先看全局"), QStringLiteral("02 全校课表 · 查课和老师"),
+        QStringLiteral("03 智能筛选 · 挑出不冲突的课"), QStringLiteral("04 智能排课 · 组合不冲突的方案"),
+        QStringLiteral("05 抢课队列 · 设参数并发请求"), QStringLiteral("06 余量报警 · 盯退课名额"),
+        QStringLiteral("07 设置 · 登录并保存偏好")
+    };
+    const QStringList subtitles = {
+        QStringLiteral("这里汇总全校教学班、可选课程和你的已报课程。登录后会自动生成「我的课表」，并显示当前身份与选课阶段。"),
+        QStringLiteral("浏览当前学期的全部教学班，支持按课程名、教师、课号或教学班搜索。内置离线快照，首次打开就能查；登录后可拉取最新课表。"),
+        QStringLiteral("结合你的已选课表，按条件筛出还能选的教学班。默认只看「智能可选」：没有时间冲突、没有同代码已申请 / 已选，且有余量。"),
+        QStringLiteral("只从你在「智能筛选」勾选的教学班里排课，同一课程代码的多个教学班每套方案只选一个。方案只表示时间不冲突、名额未满，最终以学校系统结果为准。"),
+        QStringLiteral("对队列里启用的教学班发送多线程选课请求。请求返回成功后会重新核对课表，确认选中才标记为「已成功」；是否选上以学校系统为准。"),
+        QStringLiteral("关注想蹲的教学班。登录后后台每 5 秒检查一次，出现退课名额会生成提醒；有余量时会按抢课队列规则尝试自动选上，同课程代码的旧课会先退掉。"),
+        QStringLiteral("用学号、密码和验证码换取登录凭据，或直接粘贴浏览器里的 Cookie。登录凭据只保存在本机，不会上传到第三方。")
+    };
+    const QStringList bodies = {
+        QStringLiteral("<ul><li>看四张统计卡片：全校教学班、智能筛选可选、已申请、已选上</li><li>在「当前身份」「选课窗口」确认登录状态和选课阶段</li><li>在「我的课表」按周查看已报课程</li><li>用「拉取全校课表」「刷新名额」更新数据，刷新名额约需 30 秒</li></ul><p><b>推荐操作：</b>点「验证登录态」检查登录；若尚未登录，按提示到「07 设置」完成登录，再回来点「刷新名额」。</p>"),
+        QStringLiteral("<ul><li>搜索课程名、教师、课号或教学班，按课程类型、校区过滤</li><li>查看课程代码、学分、时间地点和剩余 / 总容量</li><li>教师列显示「活水」评分，点「刷新活水评分」可更新</li><li>每行可直接点「＋ 加入队列」或「关注余量」</li></ul><p><b>推荐操作：</b>在搜索框输入课程名或课程代码，点「搜索」；想拿最新全校数据时点「重新拉取全校课表」。</p>"),
+        QStringLiteral("<ul><li>按课程名 / 代码、老师、课程类型、学院、星期和名额筛选</li><li>勾选「专业当学期必修课（优选班）」只看培养方案内的课</li><li>用「可选 + 冲突（可强选）」查看冲突课，用「已满」「全部课程」扩大范围</li><li>勾选要修的教学班，顶部会显示「已勾选 N 门」</li></ul><p><b>推荐操作：</b>选好筛选条件后点「筛选」，勾选目标教学班，再点「去智能排课 →」。</p>"),
+        QStringLiteral("<ul><li>查看「① 已勾选的教学班」，可点「← 去智能筛选勾选」调整</li><li>点「开始智能排课 →」生成方案，每页 20 套，可翻页查看</li><li>用「预览此方案」或「← 上一个方案 / 下一个方案 →」对照课表：实线是已选，虚线是方案</li><li>选好方案后点「可抢教学班加入队列」；「清空已选」只清勾选和方案，不影响已提交申请和队列</li></ul><p><b>推荐操作：</b>点「开始智能排课 →」，翻看几套方案后，在目标方案上点「可抢教学班加入队列」。</p>"),
+        QStringLiteral("<ul><li>调整线程数（1–64）、延迟最小 / 最大（ms）、持续秒数（0 表示不限）</li><li>按需勾选「忽略时间冲突」「全部成功即停」「抢课前自动取消旧申请」</li><li>每门课可单独勾选「参与」，也可点「移除」移出队列，移除不等于取消申请</li><li>在「抢课日志」查看每次请求的结果</li></ul><p><b>推荐操作：</b>确认队列和参数后点「▶ 开始抢课」；需要提前结束点「■ 停止」，已提交的申请不会自动撤销。</p>"),
+        QStringLiteral("<ul><li>输入教学班 ID 或课程名，点「添加关注」</li><li>在「正在关注」查看余量和申请 / 已选人数，可点「取消关注」</li><li>点「开启浏览器通知」接收退课提醒，也可点「立即检查」马上查一次</li><li>提醒显示在「退课提醒」，点「全部已读」清除未读数</li></ul><p><b>推荐操作：</b>先在「02 全校课表」或「03 智能筛选」的课程行点「关注余量」，回到本页点「开启浏览器通知」，需要时点「立即检查」。</p>"),
+        QStringLiteral("<ul><li>在「账号密码登录」点「获取验证码」，填好验证码后点「登录」</li><li>也可粘贴 Cookie，点「保存 Cookie 并验证登录」</li><li>在「抢课 / 队列默认参数」调整线程、延迟等，点「保存设置」</li><li>在「数据快照」查看课表、名额和活水评分的更新时间</li></ul><p><b>推荐操作：</b>首次使用点「获取验证码」，输入图中字符后点「登录」；登录成功后回「01 总览」查看「我的课表」。</p>")
+    };
+
+    QDialog dlg(parent);
+    dlg.setWindowTitle(QStringLiteral("新手向导 · 7 个板块"));
+    dlg.resize(900, 590);
+    dlg.setStyleSheet(QStringLiteral("QDialog { background: #f4f7fb; } QListWidget { background: #ffffff; border: 1px solid #e3e8f0; border-radius: 10px; padding: 6px; } QListWidget::item { padding: 10px 8px; border-radius: 7px; } QListWidget::item:selected { background: #fff2f4; color: #8c172c; font-weight: 700; }"));
+    auto *root = new QVBoxLayout(&dlg);
+    root->setContentsMargins(20, 18, 20, 16);
+    root->setSpacing(12);
+    auto *head = new QHBoxLayout();
+    auto *brand = new QLabel(QStringLiteral("新手向导"));
+    brand->setObjectName(QStringLiteral("H1"));
+    auto *tip = new QLabel(QStringLiteral("第一次使用？跟着 7 个板块走一遍。随时可以点右上角「新手向导」再看。"));
+    tip->setStyleSheet(QStringLiteral("color:#667085;"));
+    head->addWidget(brand);
+    head->addWidget(tip);
+    head->addStretch();
+    auto *close = new QPushButton(QStringLiteral("关闭"));
+    close->setObjectName(QStringLiteral("Ghost"));
+    head->addWidget(close);
+    root->addLayout(head);
+
+    auto *body = new QHBoxLayout();
+    body->setSpacing(16);
+    auto *steps = new QListWidget();
+    steps->setFixedWidth(190);
+    steps->addItems(labels);
+    body->addWidget(steps);
+    auto *right = new QVBoxLayout();
+    right->setSpacing(8);
+    auto *title = new QLabel();
+    title->setStyleSheet(QStringLiteral("font-size: 22px; font-weight: 700; color: #101a2c;"));
+    auto *sub = new QLabel();
+    sub->setWordWrap(true);
+    sub->setStyleSheet(QStringLiteral("color: #667085; font-size: 13px;"));
+    auto *text = new QTextBrowser();
+    text->setOpenExternalLinks(false);
+    auto *progress = new QLabel();
+    progress->setStyleSheet(QStringLiteral("color:#7b8798;"));
+    right->addWidget(title);
+    right->addWidget(sub);
+    right->addWidget(text, 1);
+    right->addWidget(progress);
+    body->addLayout(right, 1);
+    root->addLayout(body, 1);
+
+    auto *foot = new QHBoxLayout();
+    auto *skip = new QPushButton(QStringLiteral("跳过"));
+    skip->setObjectName(QStringLiteral("Secondary"));
+    foot->addWidget(skip);
+    foot->addStretch();
+    auto *prev = new QPushButton(QStringLiteral("上一步"));
+    prev->setObjectName(QStringLiteral("Secondary"));
+    auto *next = new QPushButton(QStringLiteral("下一步"));
+    foot->addWidget(prev);
+    foot->addWidget(next);
+    root->addLayout(foot);
+
+    QObject::connect(steps, &QListWidget::currentRowChanged, &dlg, [&](int row) {
+        if (row < 0) return;
+        title->setText(titles.at(row));
+        sub->setText(subtitles.at(row));
+        text->setHtml(bodies.at(row));
+        progress->setText(QStringLiteral("第 %1 / %2 步").arg(row + 1).arg(labels.size()));
+        prev->setEnabled(row > 0);
+        next->setText(row == labels.size() - 1 ? QStringLiteral("完成并开始使用") : QStringLiteral("下一步"));
+    });
+    QObject::connect(prev, &QPushButton::clicked, &dlg, [&]() { steps->setCurrentRow(qMax(0, steps->currentRow() - 1)); });
+    QObject::connect(next, &QPushButton::clicked, &dlg, [&]() {
+        if (steps->currentRow() < labels.size() - 1) steps->setCurrentRow(steps->currentRow() + 1);
+        else dlg.accept();
+    });
+    QObject::connect(skip, &QPushButton::clicked, &dlg, &QDialog::reject);
+    QObject::connect(close, &QPushButton::clicked, &dlg, &QDialog::reject);
+    steps->setCurrentRow(0);
+    dlg.exec();
+}
+
 class MainWindow : public QMainWindow
 {
 public:
@@ -230,6 +339,7 @@ public:
     }
     QString api;
     bool apiExplicit = false;
+    bool autoTour = true;
 
 private:
     QNetworkAccessManager *net = nullptr;
@@ -307,6 +417,7 @@ private:
     int lastAlertId = -1;
     bool wasFetching = false;
     bool wasHuoshuiRunning = false;
+    bool tourChecked = false;
 
     QJsonObject httpJson(const QString &path, const QString &method = QStringLiteral("GET"),
                          const QJsonObject &body = QJsonObject(), int timeoutMs = 30000);
@@ -374,6 +485,16 @@ MainWindow::MainWindow(const QString &apiBase, bool useExternalApi) : api(apiBas
     topLay->addWidget(backendChip);
     topLay->addWidget(chipTerm);
     topLay->addWidget(chipLogin);
+    auto *guideBtn = new QPushButton(QStringLiteral("新手向导"));
+    guideBtn->setObjectName(QStringLiteral("Secondary"));
+    guideBtn->setToolTip(QStringLiteral("重新查看 7 个板块的新手向导"));
+    topLay->addWidget(guideBtn);
+    connect(guideBtn, &QPushButton::clicked, this, [this]() {
+        showGuideDialog(this);
+        state.insert(QStringLiteral("tourSeen"), true);
+        QJsonObject empty;
+        httpJson(QStringLiteral("/api/tour_seen"), QStringLiteral("POST"), empty);
+    });
     rootLay->addWidget(top);
 
     tabs = new QTabWidget(this);
@@ -1295,6 +1416,19 @@ void MainWindow::applyState()
         loadPlanNames();
     }
     wasFetching = fetching;
+
+    if (!tourChecked && state.contains(QStringLiteral("tourSeen"))) {
+        tourChecked = true;
+        if (autoTour && !state.value(QStringLiteral("tourSeen")).toBool()) {
+            QTimer::singleShot(350, this, [this]() {
+                if (state.value(QStringLiteral("tourSeen")).toBool()) return;
+                showGuideDialog(this);
+                state.insert(QStringLiteral("tourSeen"), true);
+                QJsonObject empty;
+                httpJson(QStringLiteral("/api/tour_seen"), QStringLiteral("POST"), empty);
+            });
+        }
+    }
 }
 
 void MainWindow::loadCatalog(int page)
@@ -1602,6 +1736,7 @@ int main(int argc, char *argv[])
 
     MainWindow w(parser.value(QStringLiteral("api")), parser.isSet(QStringLiteral("api")));
     if (!w.ensureBackend()) w.statusBar()->showMessage(QStringLiteral("本地服务未连接：请确认程序目录可写、Python 3.10+ 在 PATH，或指定 --api 地址"));
+    w.autoTour = !parser.isSet(QStringLiteral("screenshot"));
     w.loadAllInitial();
     QString shot = parser.value(QStringLiteral("screenshot"));
     if (!shot.isEmpty()) w.setFixedSize(1440, 940);

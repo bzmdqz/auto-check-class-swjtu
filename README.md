@@ -2,7 +2,7 @@
 
 面向西南交通大学本科教务选课系统（`yhxt.swjtu.edu.cn`）的本地选课工具。它把全校课表、已选课程、智能筛选、冲突排课、多线程抢课和余量报警放在同一个界面里；登录凭据只保存在你的电脑上。
 
-[使用说明](使用说明.md) · [下载 Release](https://github.com/bzmdqz/auto-check-class-swjtu/releases/latest) · [MIT License](LICENSE)
+[使用说明](使用说明.md) · [图文使用说明书](使用说明书.html) · [下载 Release](https://github.com/bzmdqz/auto-check-class-swjtu/releases/latest) · [MIT License](LICENSE)
 
 > 仅供个人学习与效率工具使用。请遵守学校的选课规则，使用风险自负。
 
@@ -17,6 +17,7 @@
 | 05 抢课队列 | 1–64 线程、请求间隔范围、持续秒数、遇冲突/已满的处理、自动取消同课程代码的旧申请/已选课程、成功后重新核对课表。 |
 | 06 余量报警 | 每 5 秒检查一次监控课程；有人退课、名额重新出现时产生提醒，并可直接自动抢课。 |
 | 07 设置 | 账号密码 + 图形验证码登录，或直接粘贴 `ytoken` Cookie；密码登录拿到 `ytoken` 后自动回填 Cookie 输入框；配置线程、延迟、自动取消旧课、忽略时间冲突等。 |
+| 新手向导 | 第一次打开自动弹出 7 步向导，介绍每个板块的用途和推荐操作；随时可以点右上角「新手向导」重看。 |
 
 两种界面共用同一套后端能力：浏览器版使用 `webui/`，Qt 桌面版使用 `qt/` 并内置后端资源。
 
@@ -24,11 +25,13 @@
 
 ### 下载 Release（推荐）
 
-1. 打开 [最新 Release](https://github.com/bzmdqz/auto-check-class-swjtu/releases/latest)，下载 `AutoClassQt-win64-v1.4.zip` 并解压到可写目录。
+1. 打开 [最新 Release](https://github.com/bzmdqz/auto-check-class-swjtu/releases/latest)，下载 `AutoClassQt-win64-v1.5.zip` 并解压到可写目录。
 2. 确认电脑上装有 **Python 3.10+**，并且 `python` 能在终端中直接运行。Qt 界面负责显示，后端仍由系统 Python 启动。
-3. 双击 `AutoClassQt.exe`。首次启动会把内置后端释放到当前用户的 `%LOCALAPPDATA%\auto_class\AutoClassQt\backend`。
+3. 双击 `AutoClassQt.exe`。首次启动会把内置后端释放到解压目录的 `runtime\backend`，并自动弹出 7 步新手向导。
 4. 打开「07 设置」登录：可以用账号 + 密码 + 图形验证码获取 `ytoken`（会自动回填 Cookie 输入框），也可以粘贴浏览器 Cookie。
 5. 登录后回「01 总览」查看我的课表；进入「02 全校课表」勾选课程，再到「04 智能排课」生成方案并加入「05 抢课队列」。
+
+第一次使用可以跟着自动弹出的「新手向导」走一遍；之后想重看，点页面右上角「新手向导」。更完整的图文步骤见 [使用说明书.html](使用说明书.html)。
 
 ### 从源码运行网页版
 
@@ -80,7 +83,9 @@ auto_class/
 │  ├─ all_courses_126.json
 │  ├─ course_schedule_126.json
 │  └─ huoshui_teachers.json
-├─ 使用说明.md             # 图文操作手册（发布包内含）
+├─ 使用说明.md             # 文字版操作手册（发布包内含）
+├─ 使用说明书.html         # 本地截图版图文说明书
+├─ docs/manual/images/      # 说明书截图
 ├─ 启动抢课台.bat
 ├─ 启动网页版.bat
 ├─ README.md
@@ -106,7 +111,7 @@ cmake --build qt/build
 windeployqt qt/build/AutoClassQt.exe
 ```
 
-`qt/backend.qrc` 会把 `app.py`、`core.py`、`webui/` 和两份离线课表编进可执行文件；Qt 首次启动时解压到本地后端目录。
+`qt/backend.qrc` 会把 `app.py`、`core.py`、`webui/` 和离线课表 / 活水快照编进可执行文件；Qt 首次启动时解压到本地后端目录。
 
 ## 隐私与提交清单
 

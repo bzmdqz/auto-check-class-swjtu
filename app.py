@@ -51,6 +51,7 @@ DEFAULT_STATE = {
     "requirements": [],
     "picked": [],
     "pickedSeeded": False,
+    "tour_seen": False,
     "queue": [],
     "watch": [],
 }
@@ -572,6 +573,7 @@ def state_payload():
                    "studentName": (login.get("student") or {}).get("studentName") or ""},
         "facets": catalog_facets(),
         "picked": picked_view(),
+        "tourSeen": bool(STATE.get("tour_seen")),
         "watch": watch_view(),
         "alerts": list(ALERTS[:80]),
         "watchState": dict(WATCH_STATE),
@@ -965,6 +967,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._api_alerts_read()
             if path == "/api/alerts_clear":
                 return self._api_alerts_clear()
+            if path == "/api/tour_seen":
+                return self._api_tour_seen()
             if path == "/api/watch_check":
                 return self._api_watch_check()
             return self._json({"ok": False, "error": "not found"}, 404)
@@ -1173,6 +1177,12 @@ class Handler(BaseHTTPRequestHandler):
             ALERTS.clear()
             WATCH_SEQ = 0
         return self._json({"ok": True})
+
+    def _api_tour_seen(self):
+        with LOCK:
+            STATE["tour_seen"] = True
+            json_dump(str(STATE_FILE), STATE)
+        return self._json({"ok": True, "tourSeen": True})
 
     def _api_watch_check(self):
         with LOCK:
